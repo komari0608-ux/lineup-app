@@ -13,7 +13,10 @@
     "ignore": [
       "firebase.json",
       ".firebaserc",
+      "gha-creds-*.json",
+      "**/gha-creds-*.json",
       "**/.*",
+      "**/.*/**",
       "**/node_modules/**",
       "README.md",
       "AGENTS.md",
