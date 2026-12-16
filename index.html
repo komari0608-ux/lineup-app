@@ -9,7 +9,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <title>打順プランナー</title>
   <script>
-    window.LINEUP_APP_VERSION = '2026-12-16-v2';
+    window.LINEUP_APP_VERSION = '2026-12-16-v2-settings';
     console.log('lineup-app version', window.LINEUP_APP_VERSION);
     (() => {
       const SPLASH_KEY = 'lineupSplashSeen';
@@ -227,19 +227,24 @@
     .save-chip{display:none;color:var(--muted);font-size:11px;font-weight:900;white-space:nowrap}
     .save-btn,.share-btn,.settings-btn{border:0;border-radius:14px;width:44px;height:44px;padding:0;display:inline-flex;align-items:center;justify-content:center;flex:0 0 44px;font-weight:950;white-space:nowrap;touch-action:manipulation}.save-btn{background:var(--blue);color:#fff;box-shadow:0 4px 10px rgba(8,103,189,.16)}.share-btn{background:#ecfbf2;color:var(--green);border:1px solid #bfe0cc}.settings-btn{background:#fff;color:var(--blue-dark);border:1px solid var(--line)}.top-icon{width:21px;height:21px;display:block;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;fill:none}.save-btn .top-icon{width:22px;height:22px}.gear-icon{font-size:24px;line-height:1;display:block;transform:translateY(-1px)}.header-mascot{width:72px;height:46px;flex:0 0 72px;object-fit:contain;border-radius:0;box-shadow:none;pointer-events:none;background:transparent}
     .game-summary{min-height:18px;color:var(--blue-dark);font-size:12px;font-weight:900;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-    .gamebox{display:grid;gap:6px;background:#f6fbf8;border:1px solid #d3ebe1;border-radius:12px;padding:8px}
-    .game-line{display:grid;gap:6px}
-    .game-field{display:grid;gap:4px;min-width:0}
-    .game-field-label{color:var(--muted);font-size:11px;font-weight:800;line-height:1.3}
-    .game-field input,.game-field select,.game-field .date-button{width:100%}
-    .game-line-main{grid-template-columns:minmax(0,1fr) minmax(92px,.68fr)}
-    .game-line-teams{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
-    .game-line-rule{grid-template-columns:minmax(0,1fr) minmax(68px,.56fr) minmax(74px,.62fr)}
+    .gamebox{display:grid;grid-template-columns:minmax(0,1fr);gap:9px;background:#f6fbf8;border:1px solid #d3ebe1;border-radius:12px;padding:9px}
+    .game-line{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:end}
+    .game-field{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;min-width:0}
+    .game-field-label{color:var(--muted);font-size:12px;font-weight:700;line-height:1.35}
+    .game-field input,.game-field select,.game-field .date-button{width:100%;max-width:100%}
+    .game-line-rule{grid-template-columns:minmax(118px,1.35fr) repeat(2,minmax(0,1fr))}
     .game-line input,.game-line select,.date-button,.toolbar select,.toolbar button,.setting-field select{
-      min-width:0;height:44px;border:1px solid #cfe0ed;border-radius:10px;background:#fff;color:var(--ink);padding:4px 8px;font-size:12px;font-weight:850;outline:none;
+      min-width:0;height:44px;border:1px solid #cfe0ed;border-radius:10px;background:#fff;color:var(--ink);padding:4px 8px;font-size:16px;font-weight:600;outline:none;
     }
     .game-line input:focus,.game-line select:focus,.date-button:focus,.toolbar select:focus,.player-row input:focus,textarea:focus,.setting-field select:focus{border-color:#3b94dd;box-shadow:0 0 0 3px rgba(8,103,189,.12)}
-    .date-field{flex:1.12}.place-field{flex:.95}.time-field{flex:.70}.format-field{flex:.82}.limit-field{flex:.54}.innings-field{flex:.60}.opponent-field{flex:1.33}
+    /* Keep the native time picker inside its own column even with a 12-hour locale. */
+    .game-field .time-field{
+      display:block;min-inline-size:0;max-inline-size:100%;box-sizing:border-box;
+      -webkit-appearance:none;appearance:none;text-align:start;font-variant-numeric:tabular-nums;
+    }
+    .time-field::-webkit-date-and-time-value{min-width:0;max-width:100%;margin:0;text-align:start}
+    .time-field::-webkit-datetime-edit{min-width:0;padding:0}
+    .time-field::-webkit-calendar-picker-indicator{margin-inline:0}
     .date-button{display:flex;align-items:center;justify-content:flex-start;text-align:left}
     .calendar-panel[hidden]{display:none!important}
     .calendar-panel{display:grid;gap:7px;background:#fff;border:1px solid #cfe0ed;border-radius:12px;padding:8px;box-shadow:0 4px 12px rgba(16,32,51,.06)}
@@ -258,7 +263,7 @@
     .calendar-day.is-today{border-color:#86bce9;background:#f0f8ff}
     .calendar-day.is-selected{background:var(--blue);border-color:var(--blue);color:#fff;box-shadow:0 3px 8px rgba(8,103,189,.20)}
     .calendar-day.is-selected .calendar-holiday-label{background:rgba(255,255,255,.22);color:#fff}
-    .toolbar{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:7px}
+    .toolbar{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:8px;margin-top:7px}
     .toolbar button{grid-column:1 / -1;padding:0 9px;font-weight:950;white-space:nowrap}
     .inning-scroll{display:flex;gap:6px;overflow-x:auto;padding:8px 0 8px;margin-bottom:3px;-webkit-overflow-scrolling:touch;scroll-padding-inline:6px}
     .inning-toolbar{display:flex;align-items:center;gap:10px;min-width:0}
@@ -381,9 +386,11 @@
     .settings-modal{position:fixed;inset:0;z-index:90;background:rgba(7,18,38,.36);display:flex;align-items:flex-end;justify-content:center;padding:16px 10px calc(16px + env(safe-area-inset-bottom))}
     .settings-sheet{width:min(540px,100%);max-height:min(85dvh,720px);overflow:auto;background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:0 18px 42px rgba(16,32,51,.28);padding:10px;-webkit-overflow-scrolling:touch}
     .settings-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:7px}
-    .settings-head h2{margin:0;font-size:15px;line-height:1.2}.modal-close{width:32px;height:32px;border:0;border-radius:10px;background:#eef5fb;color:#394b5f;font-weight:950}
-    .settings-section{border-top:1px solid #edf2f7;padding-top:8px;margin-top:8px}.settings-section:first-of-type{border-top:0;margin-top:0;padding-top:0}.settings-section h3{margin:0 0 6px;font-size:12px;color:var(--blue-dark)}
-    .setting-field{display:grid;grid-template-columns:58px minmax(0,1fr);align-items:center;gap:6px;margin:6px 0 0;color:var(--muted);font-size:12px;font-weight:950}.setting-field:last-child{margin-bottom:0}
+    .settings-head h2{margin:0;font-size:17px;line-height:1.25}.modal-close{width:40px;height:40px;border:0;border-radius:10px;background:#eef5fb;color:#394b5f;font-size:18px;font-weight:700}
+    .settings-section{border-top:1px solid var(--line);padding-top:10px;margin-top:10px}.settings-section:first-of-type{border-top:0;margin-top:0;padding-top:0}.settings-section h3{margin:0 0 7px;font-size:14px;color:var(--blue-dark)}
+    .setting-field{display:grid;grid-template-columns:6.5em minmax(0,1fr);align-items:center;gap:8px;margin:8px 0 0;color:var(--muted);font-size:12px;font-weight:700}.setting-field:last-child{margin-bottom:0}
+    .settings-sheet select{width:100%;min-width:0;max-width:100%}
+    .settings-sheet .settings-actions button{height:44px}
     .dh-row{min-height:36px;display:flex;align-items:center;justify-content:space-between;gap:8px;border:1px dashed #cfe0ed;border-radius:11px;padding:8px 10px;color:var(--muted);font-size:12px;font-weight:900;background:#fbfdff}
     .settings-actions{display:flex;gap:8px;margin-top:10px}.settings-actions button{flex:1;height:36px;border:1px solid var(--line);border-radius:11px;background:#fff;font-weight:950}.settings-actions .primary{background:var(--blue);border-color:var(--blue);color:#fff}
     .save-choice-modal[hidden]{display:none!important}.save-choice-modal{position:fixed;inset:0;z-index:96;background:rgba(7,18,38,.38);display:flex;align-items:flex-end;justify-content:center;padding:16px 10px calc(16px + env(safe-area-inset-bottom))}.save-choice-sheet{width:min(460px,100%);background:#fff;border-radius:18px;box-shadow:0 18px 42px rgba(7,18,38,.22);border:1px solid #d9e7f3;padding:14px}.save-choice-sheet h2{margin:0;color:var(--blue-dark);font-size:16px;line-height:1.25}.save-choice-note{margin:8px 0 0;color:#4b6075;font-size:13px;font-weight:850;line-height:1.45}.save-choice-game{margin-top:10px;padding:10px 11px;border:1px solid #d9e7f3;border-radius:12px;background:#f7fbff;color:#102033;font-size:13px;font-weight:900;line-height:1.55;white-space:pre-line}.save-choice-actions{display:grid;grid-template-columns:1fr;gap:8px;margin-top:12px}.save-choice-actions button{min-height:42px;border-radius:12px;border:1px solid var(--line);background:#fff;color:var(--blue-dark);font-size:14px;font-weight:950;touch-action:manipulation}.save-choice-actions button.primary{background:var(--blue);border-color:var(--blue);color:#fff}.save-choice-actions button.cancel{background:#f8fafc;color:#64748b}
@@ -398,7 +405,12 @@
     @keyframes splashTextIn{0%{opacity:0;transform:translate3d(0,6px,0)}100%{opacity:1;transform:translate3d(0,0,0)}}
     @media (prefers-reduced-motion: reduce){.startup-splash,.splash-image,.splash-fallback,.splash-title,.splash-sub,.player-main-group,.player-card,.defense-card,.pos-chip,.bench-chip,.inning-btn,.toast{transition:none!important;animation:none!important}.player-main-group.tap-feedback,.defense-card.tap-feedback,.bench-chip.tap-feedback,.inning-btn.tap-feedback,.pos-chip.tap-feedback,.player-main-group.swap-fade-out,.player-main-group.swap-fade-in,.defense-card.swap-fade-out,.defense-card.swap-fade-in,.bench-chip.swap-fade-out,.bench-chip.swap-fade-in,.pos-chip.swap-fade-out,.pos-chip.swap-fade-in{animation:none!important}}
     @media (max-width:560px){.title-text{flex:0 1 122px}.save-btn,.share-btn,.settings-btn{width:44px;height:44px;padding:0}.settings-btn{min-width:auto}.header-mascot{width:64px;height:42px;flex-basis:64px}}
-    @media (max-width:390px){.app{padding-left:8px;padding-right:8px}.titlebar{gap:4px}.save-chip{display:none}.save-btn,.share-btn,.settings-btn{width:44px;height:44px;padding:0}.header-mascot{width:58px;height:40px;flex-basis:58px}.toolbar select,.toolbar button{font-size:12px;padding-left:5px;padding-right:5px}.order-card .card-head{padding:7px}.card-head h2{font-size:13px}.order-head-actions{gap:4px}.order-reset-btn{height:30px;min-width:88px;font-size:11px;padding:0 7px}.defense-grid-header{grid-template-columns:27px minmax(0,1fr);gap:6px;padding-top:5px}.defense-grid-head-main{grid-template-columns:minmax(0,.82fr) minmax(164px,1fr);gap:6px}.defense-col-head{width:48px;font-size:9px}.order-card .row-list{gap:5px;padding-top:4px}.order-main{grid-template-columns:27px minmax(0,1fr);gap:6px;min-height:44px;padding:0}.player-main-group{grid-template-columns:minmax(0,.82fr) minmax(164px,1fr);gap:6px}.player-main-group.single-defense{grid-template-columns:minmax(0,1fr) max-content}.order-card.has-defense-changes .player-main-group{grid-template-columns:minmax(0,1fr) 174px}.order-no{font-size:20px}.player-card{font-size:13px;padding-left:9px;padding-right:9px}.pos-flow{gap:2px;padding:4px 3px}.pos-flow.single-defense{min-width:58px;max-width:70px;padding:5px}.pos-flow.timeline-defense{gap:6px;padding:5px 6px}.pos-cell{min-height:28px}.pos-chip{height:30px;min-width:34px;font-size:13px;padding:0 7px}.pos-flow .pos-chip{height:27px;font-size:11px}.pos-flow .pos-chip.start{height:28px;font-size:12px}.pos-flow.single-defense .pos-chip,.pos-flow.single-defense .pos-chip.start{min-width:48px;height:32px;font-size:15px;padding:0 9px}.pos-flow.timeline-defense .pos-chip,.pos-flow.timeline-defense .pos-chip.start,.pos-flow.timeline-defense .pos-chip.change,.pos-flow.timeline-defense .pos-chip.change.current-inning{width:auto;min-width:48px;height:34px;padding:0 8px;font-size:14px}.order-card.has-compact-defense-chips .pos-flow.timeline-defense{gap:3px;padding:5px 4px}.order-card.has-compact-defense-chips .pos-flow.timeline-defense .pos-chip,.order-card.has-compact-defense-chips .pos-flow.timeline-defense .pos-chip.start,.order-card.has-compact-defense-chips .pos-flow.timeline-defense .pos-chip.change,.order-card.has-compact-defense-chips .pos-flow.timeline-defense .pos-chip.change.current-inning{width:34px;min-width:34px;height:31px;font-size:13px;padding:0}.order-card.has-ultra-defense-chips .pos-flow.timeline-defense{gap:1px;padding:4px 3px}.order-card.has-ultra-defense-chips .player-card{gap:4px;padding-left:7px;padding-right:5px;font-size:12px;letter-spacing:-.03em}.order-card.has-ultra-defense-chips .player-number-badge{min-width:36px;height:30px;padding:0 4px;font-size:14px}.order-card.has-ultra-defense-chips .pos-flow.timeline-defense .pos-chip,.order-card.has-ultra-defense-chips .pos-flow.timeline-defense .pos-chip.start,.order-card.has-ultra-defense-chips .pos-flow.timeline-defense .pos-chip.change,.order-card.has-ultra-defense-chips .pos-flow.timeline-defense .pos-chip.change.current-inning{width:26px;min-width:26px;height:29px;font-size:11px;padding:0}.order-card.has-ultra-defense-chips .pos-flow.timeline-defense .pos-chip.is-wide{width:28px;min-width:28px}.order-card.has-many-defense-chips .pos-flow.timeline-defense{gap:2px 3px;padding:3px 4px}.order-card.has-many-defense-chips .pos-flow.timeline-defense .pos-chip,.order-card.has-many-defense-chips .pos-flow.timeline-defense .pos-chip.start,.order-card.has-many-defense-chips .pos-flow.timeline-defense .pos-chip.change,.order-card.has-many-defense-chips .pos-flow.timeline-defense .pos-chip.change.current-inning{width:28px;min-width:28px;height:26px;font-size:12px;padding:0}.order-card.has-many-defense-chips .pos-flow.timeline-defense .pos-chip.is-wide{width:31px;min-width:31px}.pos-flow .pos-chip.change,.pos-flow .pos-chip.change.current-inning{height:27px;font-size:11px}.pos-chip.change{height:26px;min-width:28px;font-size:13px;padding:0 5px}.inline-editor{padding-left:36px}.game-line-main{grid-template-columns:minmax(0,1fr) minmax(88px,.68fr)}.game-line-teams{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.game-line-rule{grid-template-columns:minmax(0,1fr) minmax(64px,.56fr) minmax(70px,.64fr)}.game-line input,.game-line select,.date-button{font-size:12px;padding-left:6px;padding-right:6px}.calendar-panel{gap:6px;padding:7px}.calendar-weekdays,.calendar-grid{gap:2px}.player-names{grid-template-columns:1fr}.player-row{grid-template-columns:24px minmax(0,1fr) 48px 32px}.setting-field{grid-template-columns:56px minmax(0,1fr)}}
+    @media (max-width:390px){.app{padding-left:8px;padding-right:8px}.titlebar{gap:4px}.save-chip{display:none}.save-btn,.share-btn,.settings-btn{width:44px;height:44px;padding:0}.header-mascot{width:58px;height:40px;flex-basis:58px}.toolbar select,.toolbar button{font-size:12px;padding-left:5px;padding-right:5px}.order-card .card-head{padding:7px}.card-head h2{font-size:13px}.order-head-actions{gap:4px}.order-reset-btn{height:30px;min-width:88px;font-size:11px;padding:0 7px}.defense-grid-header{grid-template-columns:27px minmax(0,1fr);gap:6px;padding-top:5px}.defense-grid-head-main{grid-template-columns:minmax(0,.82fr) minmax(164px,1fr);gap:6px}.defense-col-head{width:48px;font-size:9px}.order-card .row-list{gap:5px;padding-top:4px}.order-main{grid-template-columns:27px minmax(0,1fr);gap:6px;min-height:44px;padding:0}.player-main-group{grid-template-columns:minmax(0,.82fr) minmax(164px,1fr);gap:6px}.player-main-group.single-defense{grid-template-columns:minmax(0,1fr) max-content}.order-card.has-defense-changes .player-main-group{grid-template-columns:minmax(0,1fr) 174px}.order-no{font-size:20px}.player-card{font-size:13px;padding-left:9px;padding-right:9px}.pos-flow{gap:2px;padding:4px 3px}.pos-flow.single-defense{min-width:58px;max-width:70px;padding:5px}.pos-flow.timeline-defense{gap:6px;padding:5px 6px}.pos-cell{min-height:28px}.pos-chip{height:30px;min-width:34px;font-size:13px;padding:0 7px}.pos-flow .pos-chip{height:27px;font-size:11px}.pos-flow .pos-chip.start{height:28px;font-size:12px}.pos-flow.single-defense .pos-chip,.pos-flow.single-defense .pos-chip.start{min-width:48px;height:32px;font-size:15px;padding:0 9px}.pos-flow.timeline-defense .pos-chip,.pos-flow.timeline-defense .pos-chip.start,.pos-flow.timeline-defense .pos-chip.change,.pos-flow.timeline-defense .pos-chip.change.current-inning{width:auto;min-width:48px;height:34px;padding:0 8px;font-size:14px}.order-card.has-compact-defense-chips .pos-flow.timeline-defense{gap:3px;padding:5px 4px}.order-card.has-compact-defense-chips .pos-flow.timeline-defense .pos-chip,.order-card.has-compact-defense-chips .pos-flow.timeline-defense .pos-chip.start,.order-card.has-compact-defense-chips .pos-flow.timeline-defense .pos-chip.change,.order-card.has-compact-defense-chips .pos-flow.timeline-defense .pos-chip.change.current-inning{width:34px;min-width:34px;height:31px;font-size:13px;padding:0}.order-card.has-ultra-defense-chips .pos-flow.timeline-defense{gap:1px;padding:4px 3px}.order-card.has-ultra-defense-chips .player-card{gap:4px;padding-left:7px;padding-right:5px;font-size:12px;letter-spacing:-.03em}.order-card.has-ultra-defense-chips .player-number-badge{min-width:36px;height:30px;padding:0 4px;font-size:14px}.order-card.has-ultra-defense-chips .pos-flow.timeline-defense .pos-chip,.order-card.has-ultra-defense-chips .pos-flow.timeline-defense .pos-chip.start,.order-card.has-ultra-defense-chips .pos-flow.timeline-defense .pos-chip.change,.order-card.has-ultra-defense-chips .pos-flow.timeline-defense .pos-chip.change.current-inning{width:26px;min-width:26px;height:29px;font-size:11px;padding:0}.order-card.has-ultra-defense-chips .pos-flow.timeline-defense .pos-chip.is-wide{width:28px;min-width:28px}.order-card.has-many-defense-chips .pos-flow.timeline-defense{gap:2px 3px;padding:3px 4px}.order-card.has-many-defense-chips .pos-flow.timeline-defense .pos-chip,.order-card.has-many-defense-chips .pos-flow.timeline-defense .pos-chip.start,.order-card.has-many-defense-chips .pos-flow.timeline-defense .pos-chip.change,.order-card.has-many-defense-chips .pos-flow.timeline-defense .pos-chip.change.current-inning{width:28px;min-width:28px;height:26px;font-size:12px;padding:0}.order-card.has-many-defense-chips .pos-flow.timeline-defense .pos-chip.is-wide{width:31px;min-width:31px}.pos-flow .pos-chip.change,.pos-flow .pos-chip.change.current-inning{height:27px;font-size:11px}.pos-chip.change{height:26px;min-width:28px;font-size:13px;padding:0 5px}.inline-editor{padding-left:36px}.game-line input,.game-line select,.date-button{padding-inline:6px}.calendar-panel{gap:6px;padding:7px}.calendar-weekdays,.calendar-grid{gap:2px}.player-names{grid-template-columns:1fr}.player-row{grid-template-columns:24px minmax(0,1fr) 48px 34px}}
+    @media (max-width:370px){
+      .toolbar{grid-template-columns:minmax(0,1fr)}
+      .game-line-rule{grid-template-columns:repeat(2,minmax(0,1fr))}
+      .game-line-rule .game-field:first-child{grid-column:1/-1}
+    }
     @media (max-width:350px){.header-mascot{display:none}.title-text{flex-basis:126px}}
     .order-card{--defense-chip-w:48px;--defense-chip-h:34px;--defense-chip-font:14px;--defense-chip-gap:6px}
     .order-card.has-compact-defense-chips{--defense-chip-w:34px;--defense-chip-h:31px;--defense-chip-font:13px;--defense-chip-gap:3px}
@@ -585,7 +597,7 @@
     }
 
   </style>
-  <link rel="stylesheet" href="studio.css?v=2.0">
+  <link rel="stylesheet" href="studio.css?v=2.0.1">
 </head>
 <body>
   <div class="startup-splash" id="startupSplash" role="status" aria-live="polite">
@@ -727,7 +739,7 @@
         <h2 id="settingsTitle">設定</h2>
         <button class="modal-close" type="button" id="settingsCloseBtn" aria-label="閉じる">×</button>
       </div>
-      <p class="sync-note" id="newGameSettingsNote" hidden>登録選手と初期オーダーを引き継ぎました。試合情報を設定してください。</p>
+      <p class="sync-note" id="newGameSettingsNote" hidden>登録選手と初期オーダーを引き継ぎました。</p>
 
       <section class="settings-section" aria-label="試合情報">
         <h3>試合情報</h3>
@@ -3621,6 +3633,13 @@ function playerNumberIn(st, id){
         if(!current) return;
         current[key] = value; saveState(); studio?.rosterChanged(); refreshOrderViewsAfterPlayerEdit();
       };
+      // Some WebKit builds expose a text field instead of a native color well.
+      if(color.type==='text'){
+        color.classList.add('color-fallback');
+        const previewColor=()=>color.style.setProperty('--swatch',/^#[0-9a-f]{6}$/i.test(color.value)?color.value:'var(--muted)');
+        previewColor();
+        color.addEventListener('input',previewColor);
+      }
       color.addEventListener('input', () => editPlayer('color',color.value));
       nick.addEventListener('input', () => editPlayer('nickname',nick.value));
       full.addEventListener('input', () => editPlayer('fullName',full.value));
