@@ -22,7 +22,8 @@ export function editor(initialStorage = {}){
   })();`.replace('thisUnused();', `globalThis.api = {
       createDefaultState, normalizeState, ensureStructures, buildCoachPlan, buildCompactCoachTable, buildSimpleShareTextForState,
       handlePlayerTap, handleDefenseTap, substituteNineMode, getLineupAt, effectivePosition,
-      swapDefensePositionsAtInning, resetCurrentDefense, applyWorkspacePayload,
+      swapDefensePositionsAtInning, resetCurrentDefense, applyWorkspacePayload, swapInitialOrder,
+      editInningSnapshot,inningSnapshot,
       saveState, loadState, saveSavedOrders, loadSavedOrders, workspacePayload,
       createOrderImageBlob,
       createNewOrderState, createSavedOrderSnapshot, hasUnsavedOrderChanges, orderContentKey,
@@ -489,4 +490,59 @@ test('legacy theme is migrated only when no device theme preference exists', () 
   const data={lineupPlannerV10OrderInlineGame:JSON.stringify(old)};
   assert.equal(editor(data).api.currentThemeKey(),'dark');
   assert.equal(editor({...data,lineupPlannerTheme:'light'}).api.currentThemeKey(),'light');
+});
+
+test('moving batting slots carries all later replacements and re-entry with the slot',()=>{
+  const api=nine();
+  api.substituteNineMode('p1','p10',3);
+  api.substituteNineMode('p10','p1',5);
+  api.swapInitialOrder('p1','p2');
+  for(const inning of [1,2,3,4,5,6]){
+    const lineup=api.getLineupAt(inning);
+    assert.equal(lineup[0],'p2');
+    assert.equal(lineup[1],inning===3||inning===4?'p10':'p1');
+    assert.equal(new Set(lineup).size,9);
+    assert.equal(api.effectivePosition(lineup[1],inning),'5');
+  }
+});
+test('copying a range restores the previously configured state immediately after its end',()=>{
+  const api=nine();
+  api.substituteNineMode('p1','p10',3);api.swapDefensePositionsAtInning('p3','p4',5);
+  const outside=api.inningSnapshot(api.get(),6),start=api.inningSnapshot(api.get(),1);
+  api.editInningSnapshot(3,row=>Object.assign(row,start),5);api.saveState();api.set(api.loadState());
+  for(const n of [3,4,5])assert.deepEqual(api.inningSnapshot(api.get(),n),start);
+  assert.deepEqual(api.inningSnapshot(api.get(),6),outside);
+});
+test('switching matches cannot blend an older pending edit into the new draft',()=>{
+  const base=payload();base.state.matchId='match-a';
+  const remote=structuredClone(base),local=structuredClone(base);
+  remote.state.matchId='match-b';local.state.game.place='old match';
+  assert.deepEqual(mergeWorkspaces(base,local,remote).conflicts,['state.matchId']);
+  local.state.game.place=base.state.game.place;local.state.selectedInning=4;
+  const result=mergeWorkspaces(base,local,remote);
+  assert.deepEqual(result.conflicts,[]);assert.equal(result.payload.state.matchId,'match-b');
+});
+test('custom lineups above and below nine never duplicate field positions',()=>{
+  for(const count of [7,8,10]){
+    const api=nine(),st=api.get();st.batCount=count;st.lineupByInning={};api.set(st);
+    assert.equal(api.getLineupAt(1).length,count);
+    const assigned=Object.values(st.startPositions).filter(p=>p!=='B');
+    assert.equal(assigned.length,Math.min(count,9));assert.equal(new Set(assigned).size,assigned.length);
+    assert.doesNotThrow(()=>validateWorkspace(api.workspacePayload()));
+  }
+});
+
+test('season rollover and a registration edit merge in either order, competing changes stay separate',()=>{
+  const window={};
+  vm.runInNewContext(fs.readFileSync(new URL('../library.js', import.meta.url),'utf8'),{window});
+  const merge=window.SkyLibrary.mergeDirectory;
+  const base={year:'2027',players:[{id:'p1',number:'7'}],retired:[]};
+  const next={...base,players:[{id:'p1',number:'42'}]};
+  const draft={...base,draft:{players:next.players}};
+  for(const [a,b] of [[next,draft],[draft,next]]){
+    const merged=merge(base,a,b);
+    assert.equal(merged.players[0].number,'42');assert.equal(merged.draft.players[0].number,'42');
+  }
+  assert.equal(merge(base,next,{...base,players:[],retired:base.players}),null);
+  assert.equal(merge(base,draft,{...base,draft:{players:[]}}),null);
 });

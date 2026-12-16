@@ -11,7 +11,10 @@ export function validateWorkspace(value){
   const object = item => item && typeof item === 'object' && !Array.isArray(item);
   const safeKeys = item => !item || typeof item !== 'object' || Object.keys(item).every(key => !['__proto__','prototype','constructor'].includes(key) && safeKeys(item[key]));
   const validState = st => {
-    if(!object(st) || !object(st.game) || !Array.isArray(st.players) || !st.players.length || st.players.length > 100) return false;
+    if(!object(st) || !object(st.game) || !Array.isArray(st.players) || st.players.length > 100 || (!st.players.length && !st.seasonId)) return false;
+    for(const key of ['seasonId','matchId'])if(st[key]!==undefined && !/^[a-zA-Z0-9_-]{1,100}$/.test(st[key]))return false;
+    if(st.batCount!==undefined && (!Number.isInteger(st.batCount)||st.batCount<1||st.batCount>100))return false;
+    if(st.planName!==undefined && (typeof st.planName!=='string'||st.planName.length>150))return false;
     if(!Array.isArray(st.battingOrder) || st.battingOrder.length > 100) return false;
     if(!['all','nine'].includes(st.battingMode) || !Number.isFinite(Number(st.game.innings)) || Number(st.game.innings) < 1 || Number(st.game.innings) > 9) return false;
     const ids = new Set();
@@ -29,7 +32,7 @@ export function validateWorkspace(value){
     if(Object.entries(st.startPositions || {}).some(([id,pos]) => !ids.has(id) || !positions.has(pos))) return false;
     if(Object.entries(st.defenseChanges || {}).some(([id,changes]) => !ids.has(id) || !object(changes) || Object.entries(changes).some(([inning,pos]) => !/^[1-9]$/.test(inning) || !positions.has(pos)))) return false;
     if(st.settings !== undefined && !object(st.settings)) return false;
-    for(const key of ['date','place','start','format','opponent']) if(st.game[key] !== undefined && (typeof st.game[key] !== 'string' || st.game[key].length > 1000)) return false;
+    for(const key of ['date','place','start','format','opponent','tournament']) if(st.game[key] !== undefined && (typeof st.game[key] !== 'string' || st.game[key].length > 1000)) return false;
     return true;
   };
   if(!object(value) || !safeKeys(value) || value.schema !== 1 || !validState(value.state) || !Array.isArray(value.history) || value.history.length > 50 || new Set(value.history.map(entry => entry?.id)).size !== value.history.length || value.history.some(entry => !object(entry) || typeof entry.id !== 'string' || !validState(entry.state))) throw new Error('選手・オーダーのバックアップ形式を確認してください。');
@@ -40,12 +43,21 @@ export function validateWorkspace(value){
 // Merge against the last acknowledged cloud version, never against timestamps
 // from two devices. Merge full inning states, then validate the complete plan
 // atomically so two players cannot occupy one position or batting slot.
-const PLAN_KEYS = ['battingMode','battingOrder','startPositions','defenseChanges','lineupByInning','attendanceByPlayerId','inningCheckpoints','currentSavedOrderId','currentSavedOrderKey'];
+const PLAN_KEYS = ['battingMode','batCount','battingOrder','startPositions','defenseChanges','lineupByInning','attendanceByPlayerId','inningCheckpoints','currentSavedOrderId','currentSavedOrderKey'];
 const equal = (a,b) => canonical(a) === canonical(b);
 const object = value => value && typeof value === 'object' && !Array.isArray(value);
 
 export function mergeWorkspaces(base, local, remote){
   const conflicts = [];
+  // Never merge an edit to the previous game into a newly selected game or season.
+  const identity=p=>[p.state.seasonId,p.state.matchId,p.state.currentSavedOrderId];
+  const switched=[local,remote].some(p=>!equal(identity(p),identity(base)));
+  if(switched && !equal(local,remote) && !equal(local,base) && !equal(remote,base)){
+    const content=p=>({...p,state:{...p.state,selectedInning:0}});
+    if(equal(content(local),content(base)))return {payload:remote,conflicts};
+    if(equal(content(remote),content(base)))return {payload:local,conflicts};
+    return {payload:local,conflicts:['state.matchId']};
+  }
   function merge(b,l,r,path){
     if(equal(l,r) || equal(r,b)) return l;
     if(equal(l,b)) return r;
@@ -85,7 +97,7 @@ export function mergeWorkspaces(base, local, remote){
   if(equal(plans[1],plans[2]) || equal(plans[0],plans[2])) plan = plans[1];
   else if(equal(plans[0],plans[1])) plan = plans[2];
   else {
-    const structural = ['battingMode','battingOrder','attendanceByPlayerId','dhEnabled','innings','currentSavedOrderId','currentSavedOrderKey'];
+    const structural = ['battingMode','batCount','battingOrder','attendanceByPlayerId','dhEnabled','innings','currentSavedOrderId','currentSavedOrderKey'];
     if(structural.some(key => !equal(plans[0][key],plans[1][key]) || !equal(plans[0][key],plans[2][key]))){
       conflicts.push('state.lineupPlan'); plan = plans[1];
     }else{
@@ -101,7 +113,7 @@ export function mergeWorkspaces(base, local, remote){
           }
           let lineup = p.battingOrder;
           if(p.battingMode === 'nine'){
-            lineup = p.battingOrder.slice(0,p.dhEnabled ? 10 : 9);
+            lineup = p.battingOrder.slice(0,p.batCount || (p.dhEnabled ? 10 : 9));
             for(let i=1; i<=inning; i++) if(p.lineupByInning?.[i]) lineup = p.lineupByInning[i];
           }
           return { positions,lineup };
@@ -112,7 +124,7 @@ export function mergeWorkspaces(base, local, remote){
         const field = Object.values(positions).filter(pos => pos !== 'B');
         const invalid = new Set(lineup).size !== lineup.length || new Set(field).size !== field.length ||
           (!plan.dhEnabled && field.includes('DH')) ||
-          (plan.battingMode === 'nine' && Object.entries(positions).some(([id,pos]) => lineup.includes(id) === (pos === 'B')));
+          (plan.battingMode === 'nine' && Object.entries(positions).some(([id,pos]) => !lineup.includes(id) && pos!=='B'));
         if(invalid) conflicts.push(`state.inning.${inning}`);
         if(plan.battingMode === 'nine') plan.lineupByInning[inning] = lineup;
         if(inning === 1) plan.startPositions = positions;
@@ -344,8 +356,8 @@ function friendlyError(error){
   return '共有先に接続できません。端末の内容は保持しています。時間をおいて再試行してください。';
 }
 
-export async function startCloudSync(options){
-  const firebaseVersion = '13.2.0';
+export async function firebaseClient(){
+  const firebaseVersion = '13.5.1';
   const base = `https://www.gstatic.com/firebasejs/${firebaseVersion}`;
   const [appSdk, authSdk, dbSdk] = await Promise.all([
     import(`${base}/firebase-app.js`), import(`${base}/firebase-auth.js`), import(`${base}/firebase-firestore.js`)
@@ -359,8 +371,75 @@ export async function startCloudSync(options){
   auth.languageCode = 'ja';
   await authSdk.setPersistence(auth, authSdk.browserLocalPersistence);
   const db = dbSdk.getFirestore(app);
+  return {db,dbSdk,auth,authSdk};
+}
+
+// Owner-only season directory and one versioned aggregate per match. Listeners
+// cover the directory and the selected season, never the entire collection.
+export function catalogAdapter(db,sdk,owner){
+  const records=sdk.collection(db,'lineupUsers',owner,'v2Records');
+  const unpack=s=>{const {scope,revision,stamp,payload}=s.data();return {id:s.id,scope,revision,stamp,value:JSON.parse(payload)};};
+  return {
+    owner,
+    watch(scope,next,fail){
+      return sdk.onSnapshot(sdk.query(records,sdk.where('scope','==',scope)),{includeMetadataChanges:true},snap=>{
+        try{
+          const rows=snap.docChanges({includeMetadataChanges:true}).filter(c=>c.type!=='removed'&&!c.doc.metadata.hasPendingWrites).map(c=>unpack(c.doc));
+          next(rows);
+        }catch(error){fail(error);}
+      },fail);
+    },
+    commit(record){
+      const ref=sdk.doc(records,record.id);
+      return sdk.runTransaction(db,async tx=>{
+        const snap=await tx.get(ref),remote=snap.exists()?unpack(snap):null;
+        if(remote?.stamp===record.stamp || (remote && canonical(remote.value)===canonical(record.value)))return {revision:remote.revision};
+        if((remote?.revision||0)!==record.revision){
+          if(!remote)throw new Error('共有先の記録を確認してください');
+          return {conflict:true,remote};
+        }
+        const revision=record.revision+1;
+        tx.set(ref,{scope:record.scope,revision,stamp:record.stamp,payload:JSON.stringify(record.value),updatedAt:sdk.serverTimestamp()});
+        return {revision};
+      }).catch(async error=>{
+        // The rules can reject a stale write before the transaction retry. Only
+        // a separately authorized server read of a newer revision proves a race.
+        if(!['aborted','permission-denied'].includes(error.code))throw error;
+        const latest=await sdk.getDocFromServer(ref);
+        if(!latest.exists()||latest.data().revision<=record.revision)throw error;
+        const remote=unpack(latest);
+        if(remote.stamp===record.stamp||canonical(remote.value)===canonical(record.value))return {revision:remote.revision};
+        return {conflict:true,remote};
+      });
+    },
+    async allRecords(){
+      const snapshot=await sdk.getDocsFromServer(records);
+      return snapshot.docs.map(unpack);
+    },
+    async links(){
+      const result=await sdk.getDocsFromServer(sdk.collection(db,'lineupUsers',owner,'issuedLinks'));
+      return result.docs.map(s=>({id:s.id,label:s.data().label,owner}));
+    },
+    async publish(id,cipher,label){
+      const batch=sdk.writeBatch(db);
+      batch.set(sdk.doc(db,'coachLinks',id),{cipher,owner,createdAt:sdk.serverTimestamp()});
+      batch.set(sdk.doc(db,'lineupUsers',owner,'issuedLinks',id),{label:label.slice(0,250),createdAt:sdk.serverTimestamp()});
+      await batch.commit();
+    },
+    async revoke(id){
+      // Leave a permanent, empty tombstone so an old URL cannot be reissued.
+      const batch=sdk.writeBatch(db);
+      batch.update(sdk.doc(db,'coachLinks',id),{cipher:'',revokedAt:sdk.serverTimestamp()});
+      batch.delete(sdk.doc(db,'lineupUsers',owner,'issuedLinks',id));
+      await batch.commit();
+    }
+  };
+}
+
+export async function startCloudSync(options){
+  const {db,dbSdk,auth,authSdk}=await firebaseClient();
   const deviceId = options.deviceId;
-  const path = uid => dbSdk.doc(db, 'lineupUsers', uid, 'workspace', 'current');
+  const path = uid => dbSdk.doc(db, 'lineupUsers', uid, 'workspace', options.studio?'studio':'current');
   const adapter = {
     watch(uid, next, fail){
       return dbSdk.onSnapshot(path(uid), { includeMetadataChanges:true }, snapshot => {
@@ -380,13 +459,48 @@ export async function startCloudSync(options){
           transaction.set(ref, data);
           return { ok:true, remote:data };
         });
-      }catch(error){ throw Object.assign(new Error(friendlyError(error)), { code:error.code }); }
+      }catch(error){
+        if(['aborted','permission-denied'].includes(error.code)){
+          const latest=await dbSdk.getDocFromServer(path(uid));
+          if(latest.exists()&&latest.data().revision>expected)return {ok:latest.data().payload===payload,remote:latest.data()};
+        }
+        throw Object.assign(new Error(friendlyError(error)), { code:error.code });
+      }
     }
   };
   const sync = new WorkspaceSync({ ...options, adapter });
+  let bootstrapTimer,attempts=0,authGeneration=0;
+  async function connectUser(user,generation){
+    if(!user||auth.currentUser?.uid!==user.uid||generation!==authGeneration)return;
+    clearTimeout(bootstrapTimer);
+    try{
+      if(options.studio && !sync.meta.revision && (!sync.meta.owner || sync.meta.owner===user.uid)){
+        const latest=await dbSdk.getDocFromServer(path(user.uid));
+        if(!latest.exists()){
+          const old=await dbSdk.getDocFromServer(dbSdk.doc(db,'lineupUsers',user.uid,'workspace','current'));
+          if(old.exists()){
+            const payload=old.data().payload;
+            validateWorkspace(JSON.parse(payload));
+            if(generation!==authGeneration)return;
+            await adapter.commit(user.uid,0,payload);
+          }
+        }
+      }
+      if(generation===authGeneration){attempts=0;sync.connect(user.uid);}
+    }catch(error){
+      if(generation!==authGeneration)return;
+      // A failed legacy read must never be interpreted as an empty account.
+      options.onStatus({status:navigator.onLine?'error':'offline',detail:friendlyError(error)});
+      if(!/permission-denied|unauthenticated/.test(error.code||'')){
+        bootstrapTimer=setTimeout(()=>connectUser(user,generation),Math.min(30000,1000*2**Math.min(5,attempts++)));
+      }
+    }
+  }
   authSdk.onAuthStateChanged(auth, user => {
+    authGeneration++;clearTimeout(bootstrapTimer);sync.disconnect(false);
     options.onAccount(user ? { email:user.email || '', name:user.displayName || '' } : null);
-    if(user) sync.connect(user.uid); else sync.disconnect();
+    options.onCatalog?.(user?catalogAdapter(db,dbSdk,user.uid):null);
+    if(user)connectUser(user,authGeneration);else sync.disconnect();
   });
   window.addEventListener('online', () => sync.reconnect());
   window.addEventListener('offline', () => { if(sync.uid) sync.emit('offline'); });
@@ -398,7 +512,7 @@ export async function startCloudSync(options){
   document.addEventListener('focusout', () => setTimeout(() => sync.resume(),0));
   return {
     changed:() => sync.changed(),
-    retry:() => auth.currentUser ? sync.connect(auth.currentUser.uid) : null,
+    retry:() => connectUser(auth.currentUser,authGeneration),
     resume:() => sync.resume(),
     async login(){
       try{

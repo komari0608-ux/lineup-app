@@ -9,7 +9,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <title>打順プランナー</title>
   <script>
-    window.LINEUP_APP_VERSION = '2026-11-15-compact-new-match';
+    window.LINEUP_APP_VERSION = '2026-12-16-v2';
     console.log('lineup-app version', window.LINEUP_APP_VERSION);
     (() => {
       const SPLASH_KEY = 'lineupSplashSeen';
@@ -186,7 +186,7 @@
       height:auto;
       object-fit:contain;
       filter:drop-shadow(0 12px 20px rgba(16,32,51,.14));
-      animation:splashImageIn 1.15s cubic-bezier(.2,.8,.2,1) .16s both;
+      animation:splashImageIn .32s cubic-bezier(.2,.8,.2,1) both;
     }
     .splash-fallback{
       display:none;
@@ -585,6 +585,7 @@
     }
 
   </style>
+  <link rel="stylesheet" href="studio.css?v=2.0">
 </head>
 <body>
   <div class="startup-splash" id="startupSplash" role="status" aria-live="polite">
@@ -598,7 +599,7 @@
   <div class="app">
     <header class="top">
       <div class="titlebar">
-        <div class="title-text" id="titleText">打順プランナー</div>
+        <div class="title-text" id="titleText">SKY SHARKS</div>
         <span class="save-chip" id="saveNote">端末保存</span>
         <button class="settings-btn" type="button" id="settingsBtn" aria-label="設定" title="設定">
           <span class="gear-icon" aria-hidden="true">⚙</span>
@@ -621,7 +622,10 @@
         </button>
         <img class="header-mascot" src="assets/icons/lineup-mascot-transparent-original.png" alt="" aria-hidden="true" decoding="async" loading="eager">
       </div>
-      <div class="game-summary" id="gameSummary">試合情報未設定</div>
+      <div class="studio-meta"><button id="seasonBtn" type="button">年度選択</button>
+        <div class="game-summary" id="gameSummary">試合情報未設定</div>
+        <span id="savedTime" role="status"></span></div>
+      <div id="storageWarning" hidden role="alert"></div>
     </header>
 
     <div class="inning-toolbar" id="inningToolbar">
@@ -633,6 +637,13 @@
     <main class="tabs-viewport" id="tabsViewport">
       <div class="tabs-track" id="tabsTrack">
       <section class="panel active" id="orderPanel">
+        <div class="playbar">
+          <div class="segment"><button id="lineView" aria-pressed="true">打順</button><button id="fieldView" aria-pressed="false">守備</button></div>
+          <button id="planBtn" class="plan-label">想定1</button>
+          <button id="undoBtn" aria-label="元に戻す" title="元に戻す">↶</button><button id="redoBtn" aria-label="やり直す" title="やり直す">↷</button>
+        </div>
+        <div id="planActions" class="tools-box" hidden></div>
+        <div id="diamondPanel" hidden></div>
         <div class="card order-card">
           <div class="card-head order-head">
             <h2 id="orderTitle">スターティングオーダー</h2>
@@ -645,6 +656,10 @@
           <div class="defense-grid-header" id="defenseGridHeader" aria-hidden="true"></div>
           <div class="row-list" id="orderList"></div>
         </div>
+        <div id="fieldNotice" class="tiny-note"></div>
+        <details id="copyRange" class="memo-wrap" hidden><summary>他の回へ配置をコピー</summary>
+          <div class="range-tools"><button id="copyPrev">前の回をコピー</button><span>この回を</span><select id="rangeFrom" aria-label="コピー開始回"></select> 〜 <select id="rangeTo" aria-label="コピー終了回"></select><button id="applyRange">反映</button></div>
+        </details>
         <details class="bench-wrap">
           <summary><span>ベンチ</span><span id="benchCount">0人</span></summary>
           <div class="bench-list" id="benchList"></div>
@@ -663,31 +678,37 @@
       </section>
 
       <section class="panel" id="playersPanel">
-        <p class="tiny-note">登録した選手は削除するまで保持。</p>
+        <p class="tiny-note">選択中の年度の選手を管理します。保存済みのプランには当時の登録情報が残ります。</p>
         <div class="card">
           <div class="card-head">
             <h2>選手登録</h2>
             <span class="subhead">ニックネーム・本名・背番号</span>
           </div>
           <div class="player-panel" id="playerPanel"></div>
+          <div id="retiredPlayers"></div>
         </div>
       </section>
 
       <section class="panel" id="historyPanel">
         <div class="card">
           <div class="card-head">
-            <h2>保存記録</h2>
+            <h2>試合とプラン</h2>
             <span class="subhead" id="historyCount">0件</span>
           </div>
           <div class="history-tools">
-            <input class="history-search" id="historySearch" type="search" aria-label="保存記録を検索" placeholder="記録検索" autocomplete="off">
+            <div id="seasonTools"></div>
+            <div id="homeActions" class="row-actions"><button class="accent" id="createMatch">＋ 新しい試合</button><button id="copyLast">前回をコピー</button><button id="trashBtn" aria-pressed="false">ごみ箱</button></div>
+            <input class="history-search" id="historySearch" type="search" aria-label="保存記録を検索" placeholder="試合日・対戦相手・大会・プラン名" autocomplete="off">
+            <div class="filters"><select id="monthFilter" aria-label="月別"></select><select id="stageFilter" aria-label="状態"><option value="">すべての状態</option><option value="draft">作成中</option><option value="final">確定済み</option></select><select id="periodFilter" aria-label="期間"><option value="">全試合</option><option value="next">今後の試合</option><option value="past">過去の試合</option></select></div>
             <div class="history-sort" id="historySort" role="group" aria-label="記録の並び替え">
               <button type="button" data-history-sort="updated">更新順</button>
               <button type="button" data-history-sort="dateAsc">日付昇順</button>
               <button type="button" data-history-sort="dateDesc">日付降順</button>
             </div>
           </div>
+          <div id="comparison" hidden></div>
           <div class="history-list" id="historyList"></div>
+          <div class="row-actions" id="pager"></div>
         </div>
       </section>
       </div>
@@ -762,6 +783,10 @@
               </select>
             </label>
           </div>
+          <div class="game-line game-line-teams">
+            <label class="game-field"><span class="game-field-label">大会名</span><input id="tournament" maxlength="100" placeholder="大会名を入力"></label>
+            <label class="game-field"><span class="game-field-label">プラン名</span><input id="planName" maxlength="50" placeholder="想定1"></label>
+          </div>
         </div>
       </section>
 
@@ -771,6 +796,7 @@
           <select id="battingMode" aria-label="打順方式">
             <option value="all">全員打ち</option>
             <option value="nine">9人制</option>
+            <option value="custom">人数指定</option>
           </select>
           <select id="displayMode" aria-label="表示名">
             <option value="nick">ニックネーム</option>
@@ -778,6 +804,7 @@
             <option value="fullNumber">本名＋背番号</option>
             <option value="nickNumber">ニックネーム＋背番号</option>
           </select>
+          <label class="setting-field" id="countBox" hidden>打順人数<select id="batCount"></select></label>
           <button type="button" id="resetDefenseBtn">守備初期化</button>
         </div>
         <label class="setting-field">
@@ -870,21 +897,32 @@
     </div>
   </div>
 
+  <dialog id="shareSheet" class="studio-sheet" aria-labelledby="shareHeading">
+    <header><h2 id="shareHeading">コーチに共有</h2><button id="closeShare" aria-label="閉じる">×</button></header>
+    <div id="shareContent"></div><div id="shareResult" role="status"></div>
+  </dialog>
+  <div id="printPlans"></div>
   <nav class="bottom-nav" aria-label="画面切替">
     <div class="bottom-nav-inner">
       <button class="nav-btn active" data-tab="order" type="button"><span class="icon">☷</span><span>オーダー</span></button>
-      <button class="nav-btn" data-tab="history" type="button"><span class="icon">▤</span><span>記録</span></button>
+      <button class="nav-btn" data-tab="history" type="button"><span class="icon">▤</span><span>試合・記録</span></button>
       <button class="nav-btn" data-tab="players" type="button"><span class="icon">👥</span><span>登録</span></button>
     </div>
   </nav>
-  <div class="toast" id="toast">保存しました</div>
+  <div class="toast" id="toast" role="status">保存しました</div>
+  <script src="library.js?v=2.0"></script>
+  <script src="coach.js?v=2.0"></script>
+  <script src="studio.js?v=2.0"></script>
 
 <script>
 (() => {
   'use strict';
 
-  const STORAGE_KEY = 'lineupPlannerV10OrderInlineGame';
-  const HISTORY_KEY = 'lineupPlannerSavedOrders';
+  const LEGACY_KEY = 'lineupPlannerV10OrderInlineGame';
+  const STORAGE_KEY = window.SkyLibrary ? 'skyDraftV2' : LEGACY_KEY;
+  const HISTORY_KEY = window.SkyLibrary ? 'skyImportV2' : 'lineupPlannerSavedOrders';
+  let studio = null;
+  let unreadableDraft = false;
   const MAX_SAVED_ORDERS = 50;
   const STARTUP_SPLASH_KEY = 'lineupSplashSeen';
   const FONT_KEY = 'lineupPlannerFontFamily';
@@ -950,7 +988,7 @@
   ];
   const defaultStartPositions = { p1:'5', p2:'6', p3:'8', p4:'2', p5:'1', p6:'3', p7:'4', p8:'7', p9:'9', p10:'B' };
 
-  const workspaceHadExisting = !!localStorage.getItem(STORAGE_KEY) || MIGRATION_KEYS.some(key => !!localStorage.getItem(key));
+  const workspaceHadExisting = !!localStorage.getItem(STORAGE_KEY) || !!localStorage.getItem(LEGACY_KEY) || MIGRATION_KEYS.some(key => !!localStorage.getItem(key));
   let workspaceBridge = null;
   let workspaceCloudPromise = null;
   let workspaceHydrating = false;
@@ -987,6 +1025,7 @@
   let tabsTrackFrame = null;
   let tabsTrackPending = null;
   let suppressQuickTapUntil = 0;
+  let touchCommit = null;
   let clearAllChangesArmed = false;
   let clearAllChangesTimer = null;
   const SWAP_FADE_OUT_MS = 90;
@@ -1085,7 +1124,8 @@
   function playerById(id){ return state.players.find(p => p.id === id) || null; }
   function isFieldPos(pos){ return FIELD_POSITIONS.some(p => p.code === pos); }
   function isDhEnabled(st = state){ return st?.settings?.dhEnabled === true; }
-  function lineupLimit(st = state){ return st?.battingMode === 'nine' ? (isDhEnabled(st) ? 10 : 9) : Number.POSITIVE_INFINITY; }
+  function lineupLimit(st = state){ return st?.battingMode === 'nine' ? (st.batCount || (isDhEnabled(st) ? 10 : 9)) : Number.POSITIVE_INFINITY; }
+  function battingLabel(st){return st.battingMode === 'all' ? '全員打ち' : st.batCount ? st.batCount+'人打ち' : '9人制';}
   function canSetPosition(pos, st = state){ return pos !== 'DH' || isDhEnabled(st); }
   function initialStarterPositionOptions(st = state){
     const options = FIELD_POSITIONS.map(p => p.code);
@@ -1094,7 +1134,7 @@
   }
   function firstOpenInitialPosition(st = state, used = new Set()){
     const options = initialStarterPositionOptions(st);
-    return options.find(pos => !used.has(pos)) || options[0] || '1';
+    return options.find(pos => !used.has(pos)) || 'B';
   }
   function ensureInitialStarterPositions(st = state){
     if(st.battingMode !== 'nine') return;
@@ -1102,6 +1142,7 @@
     const options = new Set(initialStarterPositionOptions(st));
     const limit = lineupLimit(st);
     const initialLine = (st.lineupByInning?.[1] || (st.battingOrder || []).slice(0, limit)).slice(0, limit);
+    for(const p of st.players)if(!initialLine.includes(p.id))st.startPositions[p.id]='B';
     const used = new Set();
     const needsPosition = [];
     initialLine.forEach(id => {
@@ -1132,7 +1173,7 @@
   function createDefaultState(){
     const st = {
       version: 10,
-      team: { year:'2026', division:'C', name:'旭丘スカイヤーズ' },
+      team: { year:'2026', division:'C', name:'旭丘スカイシャークス' },
       game: { date: todayText, place:'旭丘小', start:'14:00', format:'時間制', limit:'80', innings:6, opponent:'' },
       settings: { displayMode:'nick', dhEnabled:false, fontFamily:readStoredLineupFont(), themeMode:readStoredTheme() },
       battingMode: 'all',
@@ -1153,7 +1194,7 @@
 
   function loadState(){
     try{
-      const raw = localStorage.getItem(STORAGE_KEY);
+      const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_KEY);
       if(raw){
         const stored = JSON.parse(raw);
         if(localStorage.getItem(THEME_KEY) === null && stored.settings?.themeMode) preferredTheme = validThemeKey(stored.settings.themeMode);
@@ -1165,6 +1206,7 @@
       }
       return createDefaultState();
     }catch(e){
+      unreadableDraft=true;
       return createDefaultState();
     }
   }
@@ -1221,6 +1263,7 @@
     // remove/restore sync loop. Only preferredTheme controls this device's UI.
     st.settings.themeMode = validThemeKey(st.settings.themeMode || 'auto');
     st.battingMode = st.battingMode === 'nine' ? 'nine' : 'all';
+    if(st.battingMode!=='nine' || !Number.isInteger(st.batCount) || st.batCount<1 || st.batCount>100)delete st.batCount;
     const selectedInning = Number(st.selectedInning);
     st.selectedInning = Number.isFinite(selectedInning) ? selectedInning : 0;
     st.currentSavedOrderId = String(st.currentSavedOrderId || '');
@@ -1335,12 +1378,21 @@
   }
 
   function saveState(show=false){
+    if(unreadableDraft){studio?.failed(new Error('下書きが読み込めません。元のデータを保持し、自動保存を停止しています。'));return false;}
     try{ localStorage.setItem(FONT_KEY, currentFontKey()); }catch(e){}
     try{ localStorage.setItem(THEME_KEY, currentThemeKey()); }catch(e){}
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    try{
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      studio?.saved(workspaceHydrating);
+    }catch(error){
+      if(!studio)throw error;
+      studio.failed(error);
+      return false;
+    }
     if(!workspaceBridge) $('saveNote').textContent = '端末保存';
     workspaceChanged();
     if(show) showToast('保存しました');
+    return true;
   }
 
   function setBenchAttendance(playerId, absent){
@@ -1548,6 +1600,7 @@ function playerNumberIn(st, id){
   }
   function bindFormControlTapGuards(root = document){
     root.querySelectorAll(FORM_CONTROL_SELECTOR).forEach(control => {
+      if(control.closest('#diamondPanel,#historyList,#pager,#comparison,#retiredPlayers,#planActions,#shareSheet'))return;
       if(control.dataset.tapGuardBound === '1') return;
       control.dataset.tapGuardBound = '1';
       FORM_CONTROL_GUARD_EVENTS.forEach(type => control.addEventListener(type, stopFormControlPropagation, { passive:true }));
@@ -1644,6 +1697,9 @@ function playerNumberIn(st, id){
         return;
       }
       flashTapFeedback(feedbackTarget(event));
+      // WebKit may synthesize a second click on a freshly rendered button.
+      // Only suppress the matching compatibility click, never another pointerup.
+      if(event.pointerType==='touch')touchCommit={x:event.clientX,y:event.clientY,until:Date.now()+450};
       run(event);
       elementTapHandledUntil = Date.now() + POINTER_CLICK_GUARD_MS;
       setTimeout(() => { handledByPointer = false; }, POINTER_CLICK_GUARD_MS);
@@ -1726,8 +1782,8 @@ function playerNumberIn(st, id){
     const image = splash.querySelector('.splash-image');
     image?.addEventListener('error', () => splash.classList.add('image-missing'), { once:true });
     const reduce = reducedMotion();
-    const hideDelay = reduce ? 280 : 2200;
-    const removeDelay = reduce ? 460 : 2500;
+    const hideDelay = reduce ? 120 : 480;
+    const removeDelay = hideDelay + 300;
     requestAnimationFrame(() => splash.classList.add('is-visible'));
     window.setTimeout(() => {
       splash.classList.add('is-hiding');
@@ -1834,7 +1890,7 @@ function playerNumberIn(st, id){
     if(!canSetPosition(pos)) return;
     inning = Math.min(maxInnings(), Math.max(1, Number(inning || 1)));
     const beforePos = effectivePosition(playerId, inning);
-    const otherId = swap && isFieldPos(pos) ? playerAtPosition(pos, inning, playerId) : null;
+    const otherId = swap && pos!=='B' ? state.players.find(p=>p.id!==playerId&&effectivePosition(p.id,inning)===pos)?.id : null;
     editInningSnapshot(inning, snapshot => {
       if(otherId) snapshot.positions[otherId] = beforePos || 'B';
       snapshot.positions[playerId] = pos;
@@ -1935,7 +1991,7 @@ function playerNumberIn(st, id){
     return [...points].filter(i => Number.isInteger(i) && i>=2 && i<=ABSOLUTE_MAX_INNINGS).sort((a,b) => a-b);
   }
 
-  function editInningSnapshot(inning, edit){
+  function editInningSnapshot(inning, edit, through=null){
     inning = Math.min(maxInnings(), Math.max(1,Number(inning || 1)));
     const snapshots = Array.from({length:ABSOLUTE_MAX_INNINGS}, (_,i) => inningSnapshot(state,i+1));
     const checkpoints = recordedInnings(state);
@@ -1943,7 +1999,8 @@ function playerNumberIn(st, id){
     if(edit(next) === false) return false;
     // An existing later checkpoint is a complete state, not an instruction tied
     // to a player who might have been replaced by this past edit.
-    const end = checkpoints.find(i => i>inning) || ABSOLUTE_MAX_INNINGS+1;
+    const end = through===null ? checkpoints.find(i => i>inning) || ABSOLUTE_MAX_INNINGS+1 : through+1;
+    if(through!==null && end<=ABSOLUTE_MAX_INNINGS)checkpoints.push(end);
     for(let i=inning; i<end; i++) snapshots[i-1] = clone(next);
     state.startPositions = clone(snapshots[0].positions);
     state.defenseChanges = {};
@@ -1959,7 +2016,7 @@ function playerNumberIn(st, id){
         }
       });
     });
-    state.inningCheckpoints = [...new Set([...checkpoints,...(inning>1 ? [inning] : [])])].sort((a,b) => a-b);
+    state.inningCheckpoints = [...new Set([...checkpoints.filter(i=>through===null||i<inning||i>through),...(inning>1 ? [inning] : [])])].sort((a,b) => a-b);
     return true;
   }
 
@@ -2057,20 +2114,14 @@ function playerNumberIn(st, id){
     }
     [state.battingOrder[a], state.battingOrder[b]] = [state.battingOrder[b], state.battingOrder[a]];
     if(state.battingMode === 'nine'){
-      const oldFirst = (state.lineupByInning[1] || []).slice();
-      const hadLineupChanges = Object.keys(state.lineupByInning || {}).some(k => Number(k) > 1 && JSON.stringify(state.lineupByInning[k]) !== JSON.stringify(oldFirst));
-      state.lineupByInning[1] = state.battingOrder.slice(0,lineupLimit());
-      if(!hadLineupChanges){
-        for(let i=1; i<=maxInnings(); i++) state.lineupByInning[i] = state.lineupByInning[1].slice();
-      }else{
-        for(let i=2; i<=maxInnings(); i++){
-          const line = (state.lineupByInning[i] || state.lineupByInning[i-1] || state.lineupByInning[1]).slice();
-          const ia = line.indexOf(idA);
-          const ib = line.indexOf(idB);
-          if(ia >= 0 && ib >= 0) [line[ia], line[ib]] = [line[ib], line[ia]];
-          else if(ia >= 0) line[ia] = idB;
-          else if(ib >= 0) line[ib] = idA;
-          state.lineupByInning[i] = line.slice(0,lineupLimit());
+      // Swap batting slots, including each slot's later substitutes. When one
+      // player starts on the bench, swap the two identities instead.
+      const left=initialLineBefore.indexOf(idA),right=initialLineBefore.indexOf(idB);
+      for(const line of Object.values(state.lineupByInning)){
+        if(left>=0 && right>=0 && left<line.length && right<line.length){
+          [line[left],line[right]]=[line[right],line[left]];
+        }else if(initialBenchSwap){
+          for(let i=0;i<line.length;i++)line[i]=line[i]===idA?idB:line[i]===idB?idA:line[i];
         }
       }
       ensureInitialStarterPositions(state);
@@ -2202,19 +2253,21 @@ function playerNumberIn(st, id){
     });
   }
 
-  function setBattingMode(mode){
-    state.battingMode = mode;
+  function setBattingMode(mode,count){
+    state.battingMode = mode==='custom'?'nine':mode;
+    if(mode==='custom')state.batCount=Number(count)||Math.min(10,state.players.length)||1;
+    else delete state.batCount;
     state.selectedInning = 0;
     state.defenseChanges = {};
     state.inningCheckpoints = [];
     state.lineupByInning = {};
-    if(mode === 'nine') state.lineupByInning[1] = state.battingOrder.slice(0,lineupLimit());
+    if(state.battingMode === 'nine') state.lineupByInning[1] = state.battingOrder.slice(0,lineupLimit());
     selectedSwapId = null;
     selectedDefense = null;
     ensureStructures();
     saveState();
     render();
-    showToast(mode === 'nine' ? '9人制に変更' : '全員打ちに変更');
+    showToast(battingLabel(state)+'に変更');
   }
 
   function setDhMode(enabled){
@@ -2362,12 +2415,16 @@ function playerNumberIn(st, id){
   }
 
   function renderGameSummary(){
-    $('gameSummary').textContent = gameSummaryText(state.game);
+    const g=state.game,summary=$('gameSummary');
+    summary.title=gameSummaryText(g);
+    const opponent=g.opponent?`vs ${g.opponent}`:'';
+    const when=[compactDate(g.date),g.start,g.place,g.innings?g.innings+'回':''].filter(Boolean).join(' ');
+    summary.innerHTML=`<span>${escapeHtml(opponent||when)}</span>${opponent?` <small>${escapeHtml(when)}</small>`:''}`;
   }
 
   function renderHeader(){
     const g = state.game;
-    $('titleText').textContent = '打順プランナー';
+    $('titleText').textContent = 'SKY SHARKS';
     renderGameSummary();
     $('gameDate').value = g.date || todayText;
     $('gameDateBtn').textContent = displayFullDate(g.date || todayText) || '日付';
@@ -2377,13 +2434,18 @@ function playerNumberIn(st, id){
     $('gameLimit').value = g.limit ?? '';
     $('gameInnings').value = String(g.innings || 6);
     $('gameOpponent').value = g.opponent || '';
-    $('battingMode').value = state.battingMode;
+    $('battingMode').value = state.batCount ? 'custom' : state.battingMode;
+    $('countBox').hidden=!state.batCount;
+    $('batCount').innerHTML=Array.from({length:Math.max(state.players.length,state.batCount||1)},(_,i)=>`<option value="${i+1}">${i+1}人</option>`).join('');
+    $('batCount').value=String(state.batCount||9);
+    $('tournament').value=g.tournament||'';
+    $('planName').value=state.planName||'';
     $('displayMode').value = state.settings.displayMode || 'nick';
     $('dhMode').value = isDhEnabled() ? 'on' : 'off';
     $('lineupFont').value = currentFontKey();
     $('themeMode').value = currentThemeKey();
     renderDateCalendar();
-    const modeText = state.battingMode === 'all' ? '全員打ち' : '9人制';
+    const modeText = battingLabel(state);
     $('modeLabel').textContent = isInitialMode() ? `${modeText}｜初期` : `${modeText}｜${state.selectedInning}回守備`;
     $('orderTitle').textContent = isInitialMode() ? 'スターティングオーダー' : `${state.selectedInning}回の守備・交代`;
     if(!isInitialMode() && clearAllChangesArmed) resetClearAllChangesConfirm();
@@ -2418,6 +2480,10 @@ function playerNumberIn(st, id){
     addButton('初期', 0, 'initial');
     for(let i=1; i<=maxInnings(); i++) addButton(`${i}回`, i);
     wrap.scrollLeft = scrollLeft;
+    const active=wrap.querySelector('.active');
+    if(active && (active.offsetLeft-wrap.offsetLeft<wrap.scrollLeft || active.offsetLeft-wrap.offsetLeft+active.offsetWidth>wrap.scrollLeft+wrap.clientWidth)){
+      wrap.scrollLeft=active.offsetLeft-wrap.offsetLeft-(wrap.clientWidth-active.offsetWidth)/2;
+    }
   }
 
   function renderDefenseGridHeader(){
@@ -2478,7 +2544,7 @@ function playerNumberIn(st, id){
       const playerLabel = isInitialMode() ? '打順入替で選択' : '交代で選択';
       const numberLabel = playerNumber(pid);
       main.innerHTML = `
-        <div class="order-no">${index + 1}</div>
+        <div class="order-no" data-batter="${escapeAttr(pid)}">${index + 1}</div>
         <div class="${groupClass}">
 <button type="button" class="player-name player-card" aria-label="${escapeAttr(displayName(pid))}${numberLabel ? ` 背番号${escapeAttr(numberLabel)}` : ''}${playerLabel}">
   <span class="player-name-text">${escapeHtml(displayName(pid))}</span>
@@ -2526,6 +2592,7 @@ function playerNumberIn(st, id){
       row.appendChild(main);
       list.appendChild(row);
     });
+    studio?.renderOrder();
   }
 
   function renderBench(){
@@ -2817,7 +2884,7 @@ function playerNumberIn(st, id){
   function orderContentKey(st){
     // Compare game content, ignoring the viewing cursor and display preferences.
     const content = {
-      team:st.team, game:st.game, players:st.players, battingMode:st.battingMode,
+      team:st.team, game:st.game, players:st.players, battingMode:st.battingMode, batCount:st.batCount,planName:st.planName,
       battingOrder:st.battingOrder, dhEnabled:st.settings?.dhEnabled === true,
       startPositions:st.startPositions, defenseChanges:st.defenseChanges,
       lineupByInning:st.lineupByInning, attendanceByPlayerId:st.attendanceByPlayerId,
@@ -2829,6 +2896,7 @@ function playerNumberIn(st, id){
   }
 
   function hasUnsavedOrderChanges(){
+    if(studio)return !state.newOrderBaseline || orderContentKey(state)!==state.newOrderBaseline;
     const linked = loadSavedOrders().find(entry => entry.id === state.currentSavedOrderId);
     const baseline = linked ? orderContentKey(linked.state) : state.newOrderBaseline;
     // Existing unsaved drafts without a baseline are always protected.
@@ -2846,6 +2914,7 @@ function playerNumberIn(st, id){
     next.selectedInning = 0;
     next.currentSavedOrderId = '';
     next.currentSavedOrderKey = '';
+    if(studio)studio.fresh(next);
     next.defenseChanges = {};
     next.lineupByInning = {};
     next.inningCheckpoints = [];
@@ -2856,6 +2925,7 @@ function playerNumberIn(st, id){
   }
 
   function closeNewGameChoice(restoreFocus = true){
+    studio?.cancelOpen();
     $('newGameModal').hidden = true;
     document.body.classList.remove('save-choice-open');
     if(restoreFocus) $('newGameBtn').focus();
@@ -2863,10 +2933,12 @@ function playerNumberIn(st, id){
   }
 
   function beginNewOrder(){
+    if(unreadableDraft)throw new Error('下書きが読み込めません');
     const next = createNewOrderState(state);
     // A failed local write must leave the current game and its dialog intact.
     localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
     state = next;
+    studio?.reset();
     selectedSwapId = null; selectedDefense = null;
     clearTapFeedback(); clearSwapAnimationState(); resetClearAllChangesConfirm();
     currentTab = 'order'; expandedHistoryId = null; swipedHistoryId = null;
@@ -2894,10 +2966,13 @@ function playerNumberIn(st, id){
     $('newGameSaveBtn').focus();
   }
 
-  function handleNewOrderChoice(save){
+  async function handleNewOrderChoice(save){
     if($('newGameModal').hidden) return;
+    if(studio?.busy)return;
     try{
-      if(save){
+      if(studio && await studio.handleOpen(save))return;
+      if(studio && save)await studio.persist(false,true);
+      else if(save){
         const list = loadSavedOrders();
         const key = savedOrderKeyForState(state);
         const linked = list.find(entry => entry.id === state.currentSavedOrderId && entry.savedOrderKey === key);
@@ -3038,6 +3113,7 @@ function playerNumberIn(st, id){
   }
 
   function renderHistory(){
+    if(studio){renderHistoryControls();studio.history(recordSortMode);return;}
     const wrap = $('historyList');
     if(!wrap) return;
     renderHistoryControls();
@@ -3273,7 +3349,7 @@ function playerNumberIn(st, id){
     if(target.closest?.('input, select, textarea, [contenteditable="true"], [contenteditable=""]')) return true;
     const button = target.closest?.('button');
     if(button && !button.closest('.history-summary,.player-card,.pos-chip,.bench-chip')) return true;
-    return !!target.closest?.('.bottom-nav,.settings-modal,.save-choice-modal,.inning-scroll,.memo-actions,.date-button,.calendar-panel,.settings-sheet,.history-delete-action,.history-actions');
+    return !!target.closest?.('.bottom-nav,.settings-modal,.save-choice-modal,.inning-scroll,.memo-actions,.date-button,.calendar-panel,.settings-sheet,.history-delete-action,.history-actions,.order-no,#comparison,#diamondPanel,.studio-sheet');
   }
 
   function currentTabIndex(){
@@ -3326,7 +3402,7 @@ function playerNumberIn(st, id){
 
   function startPageSwipe(clientX, clientY, target, pointerId, timeStamp, source){
     if(shouldIgnorePageSwipeTarget(target)) return;
-    const historyItem = target.closest?.('.history-item');
+    const historyItem = target.closest?.('[data-history-id]');
     pageSwipeState = {
       startX: clientX,
       startY: clientY,
@@ -3398,6 +3474,11 @@ function playerNumberIn(st, id){
       renderHistory();
     }else if(action.type === 'open-delete'){
       swipedHistoryId = action.id;
+      if(studio){
+        const row=$('historyList').querySelector(`[data-history-id="${CSS.escape(action.id)}"]`);
+        if(row?.querySelector('.plan-detail')?.hidden)row.querySelector('[data-action="details"]').click();
+        return;
+      }
       renderHistory();
     }else if(action.type === 'tab'){
       switchTab(action.tab);
@@ -3480,6 +3561,13 @@ function playerNumberIn(st, id){
   }
 
   function setupZoomGuards(){
+    document.addEventListener('click',event=>{
+      if(!touchCommit || !event.detail || Date.now()>touchCommit.until)return;
+      if(Math.abs(event.clientX-touchCommit.x)>12 || Math.abs(event.clientY-touchCommit.y)>12)return;
+      touchCommit=null;
+      event.preventDefault();event.stopImmediatePropagation();
+    },true);
+    document.addEventListener('pointerdown',()=>{touchCommit=null;},true);
     const preventZoom = event => {
       event.preventDefault();
     };
@@ -3496,6 +3584,7 @@ function playerNumberIn(st, id){
 
   function renderPlayers(){
     const panel = $('playerPanel');
+    const draft=[$('newNick')?.value||'',$('newFull')?.value||''];
     panel.innerHTML = '';
     const modeRow = document.createElement('div');
     modeRow.className = 'display-mode-row';
@@ -3530,19 +3619,22 @@ function playerNumberIn(st, id){
       const editPlayer = (key,value) => {
         const current = playerById(p.id);
         if(!current) return;
-        current[key] = value; saveState(); refreshOrderViewsAfterPlayerEdit();
+        current[key] = value; saveState(); studio?.rosterChanged(); refreshOrderViewsAfterPlayerEdit();
       };
       color.addEventListener('input', () => editPlayer('color',color.value));
       nick.addEventListener('input', () => editPlayer('nickname',nick.value));
       full.addEventListener('input', () => editPlayer('fullName',full.value));
       number.addEventListener('input', () => { number.value = number.value.replace(/\D/g, ''); editPlayer('number',number.value); });
-      del.addEventListener('click', () => deletePlayer(p.id));
+      del.addEventListener('click', () => studio ? studio.retire(p.id,del) : deletePlayer(p.id));
+      del.textContent='退団';del.setAttribute('aria-label',p.nickname+'を退団扱いにする');
       panel.appendChild(row);
     });
     const add = document.createElement('div');
     add.className = 'add-row';
     add.innerHTML = '<input id="newNick" type="text" placeholder="ニックネーム" /><input id="newFull" type="text" placeholder="本名" /><button type="button" id="addPlayerBtn">追加</button>';
     panel.appendChild(add);
+    $('newNick').value=draft[0];$('newFull').value=draft[1];
+    studio?.renderRetired();
     $('addPlayerBtn').addEventListener('click', addPlayer);
     $('newNick').addEventListener('keydown', (e) => { if(e.key === 'Enter') addPlayer(); });
     $('newFull').addEventListener('keydown', (e) => { if(e.key === 'Enter') addPlayer(); });
@@ -3555,6 +3647,7 @@ function playerNumberIn(st, id){
     setTabsTrackPosition(0, false);
     const isOrderTab = currentTab === 'order';
     $('inningToolbar').hidden = !isOrderTab;
+    document.body.dataset.screen=currentTab;
     if(currentTab === 'history') renderHistory();
   }
 
@@ -3564,9 +3657,11 @@ function playerNumberIn(st, id){
     const nick = nickInput.value.trim();
     const full = fullInput.value.trim();
     if(!nick && !full) return;
+    if(studio?.duplicatePlayer(nick,full)){showToast('同じ選手が登録されています');return;}
     const id = `p${globalThis.crypto?.randomUUID?.() || Date.now().toString(36)+Math.random().toString(36).slice(2)}`;
     const color = DEFAULT_COLORS[state.players.length % DEFAULT_COLORS.length];
     state.players.push({ id, nickname:nick || full, fullName:full, number:'', color, status:'' });
+    studio?.rosterChanged();
     state.battingOrder.push(id);
     state.startPositions[id] = 'B';
     ensureStructures();
@@ -3731,7 +3826,7 @@ function playerNumberIn(st, id){
     const g = st.game || {};
     const date = formatGameDate(g.date) || '日付未入力';
     const opponent = `vs ${g.opponent || '未入力'}`;
-    return [date, g.start || '', shareGameDurationLabel(st), opponent].filter(Boolean).join('  ');
+    return [date, g.start || '', shareGameDurationLabel(st), opponent,g.tournament,st.planName].filter(Boolean).join('  ');
   }
 
   function shareOpponentLine(st){
@@ -3989,7 +4084,7 @@ function playerNumberIn(st, id){
 
   function buildCompactCoachTable(st){
     const plan = buildCoachPlan(st);
-    const columns = [{ inning:1, label:'初期' }, ...plan.changes.map((change, index) => ({ inning:change.inning, label:shareScenarioLabel(index) }))];
+    const columns = [{ inning:1, label:'初期' }, ...plan.changes.map((change, index) => ({ inning:change.inning, label:st.outputInnings?change.inning+'回':shareScenarioLabel(index) }))];
     const rows = plan.slots.flatMap(slot => {
       const ids = [...new Set(slot.segments.map(segment => segment.id))];
       const activeAt = (id, phase) => slot.segments.some(segment => segment.id === id && segment.start <= phase && segment.end >= phase);
@@ -4018,7 +4113,7 @@ function playerNumberIn(st, id){
   function buildSimpleShareTextForState(sourceState){
     const st = normalizeState(clone(sourceState));
     const table = buildCompactCoachTable(st);
-    const lines = [shareGameMainLine(st), shareGamePlaceLine(st), `【打順・出場予定｜${st.battingMode === 'nine' ? '9人制' : '全員打ち'}】`].filter(Boolean);
+    const lines = [shareGameMainLine(st), shareGamePlaceLine(st), `【打順・出場予定｜${battingLabel(st)}】`].filter(Boolean);
     table.rows.forEach(row => {
       const changes = row.cells.flatMap((cell, index) => cell.kind === 'start' || cell.kind === 'change' || cell.kind === 'exit' ? [`${table.columns[index].label}：${cell.text}`] : []);
       lines.push(`${row.order === null ? '  →' : `${row.order}番`} ${shareDisplayNameIn(st, row.id)}　${changes.join(' / ')}`);
@@ -4031,7 +4126,7 @@ function playerNumberIn(st, id){
   function renderCoachPreview(){
     const target = $('coachPreviewBody');
     if(!target) return;
-    const table = buildCompactCoachTable(state);
+    const table = buildCompactCoachTable({...state,outputInnings:true});
     target.innerHTML = `<p class="coach-game">${escapeHtml(shareGameMainLine(state))}</p>` +
       `<div class="coach-table-wrap"><table class="coach-table"><thead><tr><th>順</th><th class="coach-name">選手</th>${table.columns.map(column => `<th>${escapeHtml(column.label)}</th>`).join('')}</tr></thead><tbody>` +
       table.rows.map(row => `<tr class="${row.substitute ? 'is-substitute' : 'is-group-start'}"><td class="coach-order">${row.order ?? ''}</td><th scope="row" class="coach-name">${sharePlayerHtml(state, row.id, row.substitute ? '→ ' : '')}</th>${row.cells.map(cell => `<td><span class="coach-cell ${cell.kind}">${escapeHtml(cell.text)}</span></td>`).join('')}</tr>`).join('') +
@@ -4062,7 +4157,7 @@ function playerNumberIn(st, id){
       return { ...row, names, number, numberW, height:Math.max(row.substitute ? 51 : 57, names.length * 35 + 14) };
     });
     const opponentLines = wrap(shareOpponentLine(st), 33, tableW - 130, 900);
-    const dateLines = wrap(shareDateInningsLine(st), 23, tableW - 38);
+    const dateLines = wrap([shareDateInningsLine(st),st.game.tournament,st.planName].filter(Boolean).join('　'), 23, tableW - 38);
     const placeLines = wrap(shareHeaderPlaceLine(st), 23, tableW - 38);
     const headerH = 46 + opponentLines.length * 41 + (dateLines.length + placeLines.length) * 31 + 14;
     const footerLines = st.battingMode === 'all' ? wrap(compactCoachFooter(st, table), 23, tableW - 20) : [];
@@ -4080,9 +4175,9 @@ function playerNumberIn(st, id){
     });
     const footerH = footerLines.length * 31 + (reserves.length ? reserveY + reserveLineH : 0);
     const tableH = 48 + rows.reduce((sum, row) => sum + row.height, 0);
-    const height = margin * 2 + headerH + 16 + tableH + 46 + footerH;
+    const height = margin * 2 + headerH + 16 + tableH + 46 + footerH + (st.outputInnings?620:0);
     // Bound large-roster canvases without dropping players or scenarios.
-    const scale = Math.min(1, 15000 / height, Math.sqrt(14000000 / (width * height)));
+    const scale = Math.min(2, 15000 / height, Math.sqrt(14000000 / (width * height)));
     canvas.width = Math.floor(width * scale);
     canvas.height = Math.ceil(height * scale);
     ctx.scale(scale, scale);
@@ -4092,7 +4187,7 @@ function playerNumberIn(st, id){
     ctx.fillStyle = '#0867bd'; ctx.fill();
     if(mascot) drawContainedImage(ctx, mascot, width - margin - 107, y + 10, 92, 74);
     ctx.fillStyle = '#ffffff'; ctx.font = canvasFont(800, 23, key);
-    ctx.fillText(`打順・出場予定 ｜ ${st.battingMode === 'nine' ? '9人制' : '全員打ち'}`, margin + 19, y + 32);
+    ctx.fillText(`打順・出場予定 ｜ ${battingLabel(st)}`, margin + 19, y + 32);
     let ty = y + 73;
     ctx.font = canvasFont(900, 33, key);
     opponentLines.forEach(line => { ctx.fillText(line, margin + 19, ty); ty += 41; });
@@ -4150,6 +4245,27 @@ function playerNumberIn(st, id){
       if(item.number) drawCanvasNumberBadge(ctx, item.number, x + item.textW + 8, cy - 15, item.numberW, 30, key);
     });
     ctx.textBaseline = 'alphabetic';
+    if(st.outputInnings){
+      const boardY=height-margin-598;
+      ctx.fillStyle='#12375a';ctx.font=canvasFont(850,25,key);ctx.fillText('初期守備',margin,boardY+20);
+      drawRoundRect(ctx,margin,boardY+36,tableW,562,22);ctx.fillStyle='#12585e';ctx.fill();
+      ctx.save();ctx.translate(width/2,boardY+350);ctx.rotate(Math.PI/4);
+      ctx.fillStyle='#996b48';ctx.fillRect(-126,-126,252,252);
+      ctx.strokeStyle='#f6f0df';ctx.lineWidth=3;ctx.strokeRect(-126,-126,252,252);
+      ctx.fillStyle='#297b70';ctx.fillRect(-101,-101,202,202);ctx.restore();
+      const coords=[[.50,.53],[.50,.87],[.81,.60],[.67,.34],[.19,.60],[.33,.34],[.16,.15],[.50,.105],[.84,.15]];
+      coords.forEach(([x,y],i)=>{
+        const id=presentLineupAtIn(st,1).find(id=>effectivePositionIn(st,id,1)===String(i+1));
+        const cx=margin+tableW*x,cy=boardY+36+562*y;
+        drawRoundRect(ctx,cx-114,cy-43,228,86,13);ctx.fillStyle='#fff';ctx.fill();
+        const n=id?playerNumberIn(st,id):'';
+        centered(posShort(String(i+1))+(n?'  #'+n:''),cx,cy-18,21,'#085da7',850);
+        const name=id?displayNameIn(st,id):'未配置';
+        const size=fitCanvasFontSize(ctx,name,210,850,27,14,key);
+        ctx.font=canvasFont(850,size,key);ctx.fillStyle='#102846';ctx.textAlign='center';ctx.textBaseline='middle';
+        ctx.fillText(name,cx,cy+15,210);ctx.textAlign='left';ctx.textBaseline='alphabetic';
+      });
+    }
     return new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('画像生成に失敗しました')), 'image/png'));
   }
 
@@ -4245,6 +4361,7 @@ function playerNumberIn(st, id){
 
   function workspacePayload(){
     const snapshot = clone(state);
+    if(studio)return {schema:1,state:snapshot,history:[]};
     return { schema:1, state:snapshot, history:loadSavedOrders().map(entry => ({
       id:entry.id, createdAt:entry.createdAt, updatedAt:entry.updatedAt,
       savedOrderKey:entry.savedOrderKey, state:{ ...entry.state, selectedInning:0 }
@@ -4280,6 +4397,7 @@ function playerNumberIn(st, id){
     workspaceHydrating = true;
     try{
       state = nextState;
+      studio?.received(nextHistory,previous);
       selectedSwapId = null; selectedDefense = null;
       renderSyncedWorkspace(previous,oldHistory !== historyText);
       saveState();
@@ -4290,13 +4408,14 @@ function playerNumberIn(st, id){
   function workspaceCanApply(){
     const active = document.activeElement;
     const typing = active?.matches?.('input,textarea,select') && !active.readOnly && active.getClientRects().length > 0;
-    return !typing && !workspaceComposing && !isSwapAnimating && !selectedSwapId && !selectedDefense && !pendingSaveChoice && $('newGameModal').hidden;
+    return !typing && !workspaceComposing && !isSwapAnimating && !selectedSwapId && !selectedDefense && !pendingSaveChoice && $('saveChoiceModal').hidden && $('newGameModal').hidden && !studio?.busy;
   }
 
   function renderSyncedWorkspace(previous, historyChanged){
     const changed = keys => keys.some(key => JSON.stringify(previous[key]) !== JSON.stringify(state[key]));
     applyLineupFont(); applyAppTheme(); renderHeader();
     if(changed(['selectedInning','game'])) renderInningButtons();
+    studio?.renderOrder();
     if(changed(['players','settings','battingMode','battingOrder','startPositions','defenseChanges','lineupByInning','attendanceByPlayerId','selectedInning']) || previous.game.innings !== state.game.innings){
       renderDefenseGridHeader(); renderOrder(); renderBench(); renderMemo();
     }else if(changed(['game','team'])) renderMemo();
@@ -4323,6 +4442,7 @@ function playerNumberIn(st, id){
   }
 
   function setCloudStatus(info){
+    studio?.cloudStatus(info);
     const messages = {
       local:'この端末に保存しています。', connecting:'共有先のデータを確認しています…',
       pending:'この端末に保存済み。共有先へ反映待ちです。', saving:'この端末に保存済み。共有先へ保存しています…',
@@ -4358,14 +4478,21 @@ function playerNumberIn(st, id){
       if(!deviceId){ deviceId = crypto.randomUUID(); localStorage.setItem('lineupWorkspaceDevice', deviceId); }
       return await startCloudSync({
         deviceId,
+        studio:!!studio,
+        onCatalog:catalog=>studio?.setCloud(catalog),
         getPayload:workspacePayload,
         applyPayload:applyWorkspacePayload,
         canApply:workspaceCanApply,
         emptyPayload:() => ({ schema:1, state:createDefaultState(), history:[] }),
         hasLocalData:() => workspaceHadExisting || localStorage.getItem('lineupWorkspaceHasEdits') === '1' || loadSavedOrders().length > 0,
         markLocalData:() => localStorage.setItem('lineupWorkspaceHasEdits','1'),
-        readMeta:() => { try{ return JSON.parse(localStorage.getItem('lineupWorkspaceSyncMeta') || '{}'); }catch(e){ return {}; } },
-        writeMeta:value => localStorage.setItem('lineupWorkspaceSyncMeta', JSON.stringify(value)),
+        readMeta:() => {
+          const meta=localStorage.getItem('skySyncMetaV2');
+          if(meta)return JSON.parse(meta);
+          const old=JSON.parse(localStorage.getItem('lineupWorkspaceSyncMeta')||'{}');
+          return old.owner?{owner:old.owner,revision:0}:{};
+        },
+        writeMeta:value => localStorage.setItem('skySyncMetaV2', JSON.stringify(value)),
         backup:saveWorkspaceRecovery,
         online:() => navigator.onLine !== false,
         onStatus:setCloudStatus,
@@ -4415,9 +4542,11 @@ function playerNumberIn(st, id){
     $('cloudRetryBtn').addEventListener('click', safe(async () => { const bridge = await ensureWorkspaceCloud(); bridge.retry(); }));
     $('cloudUseRemoteBtn').addEventListener('click', safe(() => workspaceBridge?.useRemote()));
     $('cloudUseLocalBtn').addEventListener('click', safe(() => workspaceBridge?.useLocal()));
-    $('workspaceExportBtn').addEventListener('click', () => {
-      downloadBlob(new Blob([JSON.stringify(workspacePayload(), null, 2)], { type:'application/json' }), `lineup-backup-${todayText}.json`);
-    });
+    $('workspaceExportBtn').addEventListener('click',safe(async()=>{
+      const payload=workspacePayload();
+      if(studio)payload.library=await studio.backup();
+      downloadBlob(new Blob([JSON.stringify(payload)], { type:'application/json' }), `lineup-backup-${todayText}.json`);
+    }));
     $('workspaceRecoveryBtn').hidden = !localStorage.getItem('lineupWorkspaceRecovery');
     $('workspaceRecoveryBtn').addEventListener('click', () => {
       const text = localStorage.getItem('lineupWorkspaceRecovery') || '[]';
@@ -4434,7 +4563,7 @@ function playerNumberIn(st, id){
       const file = $('workspaceImportFile').files?.[0];
       $('workspaceImportFile').value = '';
       if(!file) return;
-      if(file.size > 4000000) throw new Error('バックアップのファイルサイズを確認してください。');
+      if(file.size > 128000000) throw new Error('バックアップのファイルサイズを確認してください。');
       let parsed;
       try{ parsed = JSON.parse(await file.text()); }catch(e){ throw new Error('バックアップのJSONファイルを読み取れません。ファイルを確認してください。'); }
       const { validateWorkspace } = await import(`./cloud-sync.mjs?v=${window.LINEUP_APP_VERSION}`);
@@ -4447,7 +4576,13 @@ function playerNumberIn(st, id){
         $('workspaceRecoverySelect').hidden = false;
         importPayload = recoveryEntries[0].payload;
       }else{
-        importPayload = validateWorkspace(parsed);
+        const {library,...draft}=parsed;
+        importPayload = validateWorkspace(draft);
+        if(library && studio){
+          await studio.importBackup(library,draft.state,validateWorkspace);
+          importPayload=null;
+          return;
+        }
       }
       showImportSummary();
     }));
@@ -4465,7 +4600,7 @@ function playerNumberIn(st, id){
       importPayload = null; $('workspaceImportConfirm').hidden = true;
       showToast('バックアップを読み込みました');
     }));
-    $('settingsBtn').addEventListener('click', safe(() => ensureWorkspaceCloud()));
+    $('settingsBtn').addEventListener('click', safe(() => {if(localStorage.getItem('lineupCloudEnabled')==='1')return ensureWorkspaceCloud();}));
     document.addEventListener('compositionstart', () => { workspaceComposing = true; });
     document.addEventListener('compositionend', () => { workspaceComposing = false; workspaceBridge?.resume(); });
     const reconnect = safe(async () => {
@@ -4488,14 +4623,14 @@ function playerNumberIn(st, id){
     $('newGameDiscardBtn').addEventListener('click', () => handleNewOrderChoice(false));
     $('newGameCancelBtn').addEventListener('click', () => closeNewGameChoice());
     $('newGameModal').addEventListener('click', e => { if(e.target === $('newGameModal')) closeNewGameChoice(); });
-    $('saveBtn').addEventListener('click', saveCurrentOrder);
+    $('saveBtn').addEventListener('click', () => studio ? studio.save() : saveCurrentOrder());
     $('settingsBtn').addEventListener('click', openSettings);
     $('settingsCloseBtn').addEventListener('click', closeSettings);
     $('settingsDoneBtn').addEventListener('click', closeSettings);
     $('settingsModal').addEventListener('click', e => { if(e.target === $('settingsModal')) closeSettings(); });
     $('saveChoiceModal').addEventListener('click', e => { if(e.target === $('saveChoiceModal')) closeSaveChoice(); });
-    $('saveOverwriteBtn').addEventListener('click', () => handleSaveChoice('overwrite'));
-    $('saveNewBtn').addEventListener('click', () => handleSaveChoice('new'));
+    $('saveOverwriteBtn').addEventListener('click', () => {if(studio){closeSaveChoice();studio.persist().catch(studio.failed);}else handleSaveChoice('overwrite');});
+    $('saveNewBtn').addEventListener('click', () => {if(studio){closeSaveChoice();studio.persist(true).catch(studio.failed);}else handleSaveChoice('new');});
     $('saveCancelBtn').addEventListener('click', closeSaveChoice);
     document.addEventListener('keydown', e => {
       if(!$('newGameModal').hidden && e.key === 'Tab'){
@@ -4509,6 +4644,8 @@ function playerNumberIn(st, id){
       else if(!$('settingsModal').hidden) closeSettings();
     });
     $('battingMode').addEventListener('change', e => setBattingMode(e.target.value));
+    $('batCount').addEventListener('change',e=>setBattingMode('custom',Number(e.target.value)));
+    $('planName').addEventListener('input',e=>{state.planName=e.target.value;saveState();studio?.renderOrder();});
     $('displayMode').addEventListener('change', e => { state.settings.displayMode = e.target.value; saveState(); render(); });
     $('dhMode').addEventListener('change', e => setDhMode(e.target.value === 'on'));
     $('lineupFont').addEventListener('change', e => setLineupFont(e.target.value));
@@ -4517,8 +4654,8 @@ function playerNumberIn(st, id){
     $('orderClearAllChangesBtn').addEventListener('click', clearAllInningChanges);
     $('orderResetDefenseBtn').addEventListener('click', resetCurrentDefense);
     $('copyMemoBtn').addEventListener('click', copyMemo);
-    $('shareBtn').addEventListener('click', shareOrder);
-    $('coachShareBtn').addEventListener('click', shareOrder);
+    $('shareBtn').addEventListener('click', () => studio ? studio.share() : shareOrder());
+    $('coachShareBtn').addEventListener('click', () => studio ? studio.share() : shareOrder());
     $('coachCopyBtn').addEventListener('click', async () => { await copyShareText(buildSimpleShareTextForState(state)); showToast('共有文をコピーしました'); });
     $('shareMemoBtn').addEventListener('click', shareOrder);
     $('historySearch').addEventListener('input', e => {
@@ -4537,8 +4674,10 @@ function playerNumberIn(st, id){
       swipedHistoryId = null;
       renderHistory();
     }, { capture:true });
-    $('historyList').addEventListener('click', handleHistoryAction, { capture:true });
-    setupHistorySwipe();
+    if(!studio){
+      $('historyList').addEventListener('click', handleHistoryAction, { capture:true });
+      setupHistorySwipe();
+    }
     setupPageSwipe();
     $('refreshMemoBtn').addEventListener('click', () => { renderMemo(); showToast('メモ更新'); });
     $('gameDateBtn').addEventListener('click', e => {
@@ -4549,7 +4688,7 @@ function playerNumberIn(st, id){
 
     const gameInputs = [
       ['gamePlace','place'], ['gameStart','start'], ['gameFormat','format'],
-      ['gameLimit','limit'], ['gameInnings','innings'], ['gameOpponent','opponent']
+      ['gameLimit','limit'], ['gameInnings','innings'], ['gameOpponent','opponent'],['tournament','tournament']
     ];
     gameInputs.forEach(([id,key]) => {
       $(id).addEventListener('change', e => {
@@ -4571,12 +4710,30 @@ function playerNumberIn(st, id){
   }
 
   setupStartupSplash();
+  const replaceDraft=(next,tab='order')=>{
+    state=normalizeState(clone(next));
+    selectedSwapId=null;selectedDefense=null;clearTapFeedback();clearSwapAnimationState();resetClearAllChangesConfirm();
+    currentTab=tab;
+    if(!saveState())throw new Error('端末保存に失敗しました');
+    render();
+  };
+  if(!window.SkyStudio){$('storageWarning').hidden=false;$('storageWarning').textContent='画面の読み込みに失敗しました。再読み込みしてください。';return;}
+  studio=window.SkyStudio({
+    $, get:()=>state,tab:()=>currentTab,replaceDraft,render,renderHistory,switchTab,saveState,normalizeState,createNewOrderState,
+    orderContentKey,showToast,escapeHtml,formatSavedAt,handleDefenseTap,handlePlayerTap,swapInitialOrder,
+    activeInning,inningSnapshot,editInningSnapshot,resetCurrentDefense,ensureStructures,displayNameIn,
+    posShort,playerNumberIn,isPlayerAbsentIn,shareOrder,createOrderImageBlob,downloadBlob,copyShareText,buildSimpleShareTextForState,historyDetailHtml,
+    selectDefense:()=>selectedDefense?.playerId,selectBatter:()=>selectedSwapId,resetSelection:()=>{selectedSwapId=null;selectedDefense=null;},
+    setPosition:setPlayerPositionFromInning,normalizeSavedOrder,requestNewOrder,saveKey:savedOrderKeyForState,
+    workspaceHadExisting,loadOld:()=>JSON.parse(localStorage.getItem('lineupPlannerSavedOrders')||'[]'),
+    busy:()=>isSwapAnimating,hasUnsavedOrderChanges,openSettings
+  });
   setupZoomGuards();
   setupThemePreferenceListener();
   bindEvents();
   render();
   saveState();
-  setupWorkspaceSharing();
+  if(!unreadableDraft)studio.init().then(setupWorkspaceSharing).catch(studio.failed);
 })();
 </script>
 </body>
