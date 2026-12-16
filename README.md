@@ -1,4 +1,12 @@
-# 打順・守備交代プランナー v10
+# SKY SHARKS LINEUP PLANNER 2.0
+
+## 2026-12-16 検証版
+
+年度別の選手・試合、複数プランの比較と確定、守備のグラウンド表示、元に戻す・やり直す、コーチ用の閲覧専用ページを追加しました。現行版の保存領域は保持します。
+
+`node tests/preview.mjs` で [このPC限定の検証画面](http://127.0.0.1:4173/) を起動できます。検証用のリンクは同じブラウザー内で開いてください。端末間同期はローカルの Firebase Emulator で別途検証します。
+
+**公開前に [運用・検証・復旧手順](docs/VER2.md) を確認してください。** main に反映すると Hosting の公開処理が実行されます。新しい共有範囲、ルール、移行と公開の承認が必要です。以下は旧版の変更履歴を含みます。
 
 ## 2026-11-15 新規作成・ダークモードの修正
 
@@ -34,10 +42,10 @@ node tests/browser-ui.mjs
 
 履歴・同期ロジック：`node --test tests/lineup.test.mjs`
 
-実際のFirebase SDKによるブラウザー検証には、開発専用フォルダーに `firebase@13.2.0`、`@firebase/rules-unit-testing`、`playwright` を準備し、Java 21とFirebase CLIで次を起動します。本番プロジェクトは指定しないでください。
+実際のFirebase SDKによるブラウザー検証には、`tests/package.json` の開発専用依存関係を準備し、Java 21とFirebase CLIで次を起動します。本番プロジェクトは指定しないでください。
 
 ```sh
-firebase emulators:start --only firestore,auth --project demo-lineup-cloud-test --config tests/firebase.emulators.json
+firebase emulators:start --only firestore,auth --project demo-lineup-cloud-test --config firebase.json
 ```
 
 別のターミナルで `FIRESTORE_EMULATOR_HOST=127.0.0.1:8180`、`FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9199`、`LINEUP_RULES_TEST_PACKAGE=開発専用フォルダー/package.json` を環境変数に設定します。

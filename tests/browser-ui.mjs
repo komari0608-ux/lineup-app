@@ -1,4 +1,4 @@
-// UI regression tests against the unchanged production HTML. No cloud writes.
+// Editor regression tests with isolated browser storage. No cloud writes.
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {readFile,mkdir} from 'node:fs/promises';
@@ -13,16 +13,16 @@ const server=createServer(async(req,res) => {
     const name=new URL(req.url,'http://localhost').pathname.slice(1) || 'index.html';
     const file=path.resolve(root,name);
     if(!file.startsWith(root)) throw new Error('Invalid path');
-    res.setHeader('Content-Type',name.endsWith('.html') ? 'text/html; charset=utf-8' : name.endsWith('.mjs') ? 'text/javascript' : 'application/octet-stream');
+    res.setHeader('Content-Type',name.endsWith('.html') ? 'text/html; charset=utf-8' : name.endsWith('js') ? 'text/javascript' : name.endsWith('.css')?'text/css':'application/octet-stream');
     res.setHeader('Cache-Control','no-store'); res.end(await readFile(file));
   }catch{res.writeHead(404);res.end();}
 });
 await new Promise(resolve => server.listen(0,'127.0.0.1',resolve));
 const origin=`http://127.0.0.1:${server.address().port}`;
 const browser=await chromium.launch({headless:true,...(process.env.LINEUP_BROWSER ? {executablePath:process.env.LINEUP_BROWSER} : {})});
-const errors=[], report=[], storageKey='lineupPlannerV10OrderInlineGame';
+const errors=[], report=[], storageKey='skyDraftV2';
 const read=p => p.evaluate(key => JSON.parse(localStorage.getItem(key)),storageKey);
-const records=p => p.evaluate(() => JSON.parse(localStorage.getItem('lineupPlannerSavedOrders') || '[]'));
+const records=p => p.evaluate(async()=> (await new SkyLibrary.Library(()=>{},()=>{}).backup()).filter(r=>r.scope!=='directory').flatMap(r=>r.value.plans));
 const log=message => { report.push(message); console.log('PASS',message); };
 async function theme(p,value){await p.locator('#settingsBtn').click(); await p.locator('#themeMode').selectOption(value); await p.locator('#settingsDoneBtn').click();}
 async function edit(p,field,value){await p.locator('#settingsBtn').click(); await p.locator(`#${field}`).fill(value); await p.locator('#settingsDoneBtn').click();}
@@ -77,7 +77,7 @@ try{
     for(const field of ['gamePlace','gameOpponent','gameStart','gameLimit']) assert.equal(await p.locator(`#${field}`).inputValue(),'');
     assert.equal(await p.locator('#gameFormat').inputValue(),'時間制');
     assert.equal(await p.locator('#gameInnings').inputValue(),'6');
-    assert.equal(await p.locator('.game-field-label:visible').count(),7);
+    assert.equal(await p.locator('.game-field-label:visible').count(),9);
     if(process.env.LINEUP_SCREENSHOTS){
       await mkdir(process.env.LINEUP_SCREENSHOTS,{recursive:true});
       await p.screenshot({path:path.join(process.env.LINEUP_SCREENSHOTS,`${label}-new-settings.png`),animations:'disabled'});
@@ -127,11 +127,11 @@ try{
     await edit(p,'gameOpponent','保存失敗でも残す');
     const protectedDraft=await read(p);
     await p.locator('#newGameBtn').click();
-    await p.evaluate(()=>{window.originalSetItem=Storage.prototype.setItem;Storage.prototype.setItem=function(key,value){if(key==='lineupPlannerSavedOrders') throw new DOMException('full','QuotaExceededError');return window.originalSetItem.call(this,key,value);};});
+    await p.evaluate(()=>{window.originalPut=IDBObjectStore.prototype.put;IDBObjectStore.prototype.put=function(...args){if(this.name==='items')throw new DOMException('full','QuotaExceededError');return window.originalPut.apply(this,args);};});
     await p.locator('#newGameSaveBtn').click();
-    assert.equal(await p.locator('#newGameError').isVisible(),true); assert.deepEqual(await read(p),protectedDraft);
+    await p.locator('#newGameError').waitFor({state:'visible'}); assert.deepEqual(await read(p),protectedDraft);
     assert.deepEqual(await records(p),historyBefore);
-    await p.evaluate(()=>{Storage.prototype.setItem=function(key,value){if(key==='lineupPlannerV10OrderInlineGame') throw new DOMException('full','QuotaExceededError');return window.originalSetItem.call(this,key,value);};});
+    await p.evaluate(()=>{IDBObjectStore.prototype.put=window.originalPut;window.originalSetItem=Storage.prototype.setItem;Storage.prototype.setItem=function(key,value){if(key==='skyDraftV2') throw new DOMException('full','QuotaExceededError');return window.originalSetItem.call(this,key,value);};});
     await p.locator('#newGameDiscardBtn').click(); assert.deepEqual(await read(p),protectedDraft);
     await p.evaluate(()=>{Storage.prototype.setItem=window.originalSetItem;});
     await p.locator('#newGameCancelBtn').click();

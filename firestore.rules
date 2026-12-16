@@ -1,16 +1,29 @@
+// Data model: lineupUsers/{uid} is a namespace, not a parent document.
+// workspace/current (legacy) and workspace/studio (draft): schema 1, sequential
+// revision, JSON payload <=850000, deviceId <=100, updatedAt server time.
+// v2Records/{id}: stable scope = directory or season UUID, sequential revision,
+// opaque version stamp, JSON <=740000, updatedAt server time. Owner only.
+// coachLinks/{random id}: immutable AES-GCM ciphertext, owner uid and server
+// creation time. The decryption key is never stored here. No plaintext profiles.
+// Revocation clears cipher and adds revokedAt. Owner-only issuedLinks stores a
+// short label and creation time to manage links across devices, never a key.
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /lineupUsers/{uid}/workspace/current {
-      function owner() {
-        return request.auth != null && request.auth.uid == uid;
-      }
+    function signedIn() { return request.auth != null; }
+    function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
+    function validId(id) { return id is string && id.matches('^[a-zA-Z0-9_-]{1,100}$'); }
+    function validVersion(d,limit) {
+      return d.revision is int && d.revision > 0 && d.revision <= 9007199254740991
+        && d.payload is string && d.payload.size() > 0 && d.payload.size() <= limit
+        && d.updatedAt == request.time;
+    }
+    match /lineupUsers/{uid}/workspace/{name} {
+      function owner() { return isOwner(uid) && name in ['current','studio']; }
       function validWorkspace() {
         return request.resource.data.keys().hasOnly(['schema', 'revision', 'payload', 'deviceId', 'updatedAt'])
           && request.resource.data.schema == 1
-          && request.resource.data.revision is int
-          && request.resource.data.payload is string
-          && request.resource.data.payload.size() <= 850000
+          && validVersion(request.resource.data,850000)
           && request.resource.data.deviceId is string
           && request.resource.data.deviceId.size() <= 100
           && request.resource.data.updatedAt == request.time;
@@ -21,6 +34,47 @@ service cloud.firestore {
         && request.resource.data.revision == resource.data.revision + 1;
       // Deletion and listing are not part of the sync protocol.
       allow delete, list: if false;
+    }
+    match /lineupUsers/{uid}/v2Records/{id} {
+      function validRecord(d) {
+        return validId(id) && d.keys().hasOnly(['scope','revision','stamp','payload','updatedAt'])
+          && validId(d.scope) && validId(d.stamp) && validVersion(d,740000);
+      }
+      allow get, list: if isOwner(uid);
+      allow create: if isOwner(uid) && validRecord(request.resource.data) && request.resource.data.revision == 1;
+      allow update: if isOwner(uid) && validRecord(request.resource.data)
+        && request.resource.data.scope == resource.data.scope
+        && request.resource.data.stamp != resource.data.stamp
+        && request.resource.data.revision == resource.data.revision + 1;
+      allow delete: if false;
+    }
+    match /lineupUsers/{uid}/issuedLinks/{token} {
+      function validIssuedLink(d) {
+        return token.matches('^[a-f0-9]{64}$') && d.keys().hasOnly(['label','createdAt'])
+          && d.label is string && d.label.size() <= 250 && d.createdAt == request.time
+          && getAfter(/databases/$(database)/documents/coachLinks/$(token)).data.owner == uid;
+      }
+      allow get, list: if isOwner(uid);
+      allow create: if isOwner(uid) && validIssuedLink(request.resource.data);
+      allow delete: if isOwner(uid) && getAfter(/databases/$(database)/documents/coachLinks/$(token)).data.cipher == '';
+      allow update: if false;
+    }
+    match /coachLinks/{token} {
+      function validLink(d) {
+        return token.matches('^[a-f0-9]{64}$') && d.keys().hasOnly(['owner','cipher','createdAt'])
+          && d.owner is string && d.owner.size() <= 128 && isOwner(d.owner)
+          && d.cipher is string && d.cipher.size() >= 40 && d.cipher.size() <= 740000
+          && d.createdAt == request.time;
+      }
+      function validRevocation(d) {
+        return resource.data.cipher != '' && d.keys().hasOnly(['owner','cipher','createdAt','revokedAt'])
+          && d.owner == resource.data.owner && d.createdAt == resource.data.createdAt
+          && d.cipher == '' && d.revokedAt == request.time;
+      }
+      allow create: if validLink(request.resource.data);
+      allow get: if signedIn() && token.matches('^[a-f0-9]{64}$') && resource.data.cipher != '';
+      allow update: if isOwner(resource.data.owner) && validRevocation(request.resource.data);
+      allow list, delete: if false;
     }
   }
 }

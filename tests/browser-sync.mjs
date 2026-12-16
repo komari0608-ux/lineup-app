@@ -9,7 +9,7 @@ import { createRequire } from 'node:module';
 
 const root = fileURLToPath(new URL('../',import.meta.url));
 const runtime = process.env.LINEUP_RULES_TEST_PACKAGE;
-const require = createRequire(runtime || new URL('../package.json',import.meta.url));
+const require = createRequire(runtime || new URL('./package.json',import.meta.url));
 const { chromium } = require(process.env.LINEUP_PLAYWRIGHT || 'playwright');
 const firebaseDir = path.dirname(require.resolve('firebase/package.json'));
 const firestore = process.env.FIRESTORE_EMULATOR_HOST;
@@ -39,10 +39,11 @@ const server=createServer(async (req,res) => {
         authSdk.connectAuthEmulator(auth,'http://${authHost}',{disableWarnings:true});
         window.testSignIn = () => authSdk.signInWithEmailAndPassword(auth,${JSON.stringify(email)},${JSON.stringify(password)});`)
       .replace('const db = dbSdk.getFirestore(app);',`const db = dbSdk.getFirestore(app);
-        dbSdk.connectFirestoreEmulator(db,'127.0.0.1',${Number(firestore.split(':')[1])});`)
+        dbSdk.connectFirestoreEmulator(db,'127.0.0.1',${Number(firestore.split(':')[1])});
+        window.emulatorOnly={db,dbSdk,auth,authSdk};`)
       .replace('const sync = new WorkspaceSync({ ...options, adapter });','const sync = new WorkspaceSync({ ...options, adapter }); window.testSync = sync;'));
     const ext=path.extname(name);
-    res.setHeader('Content-Type',ext==='.html' ? 'text/html; charset=utf-8' : ['.js','.mjs'].includes(ext) ? 'text/javascript' : ext==='.png' ? 'image/png' : 'application/octet-stream');
+    res.setHeader('Content-Type',ext==='.html' ? 'text/html; charset=utf-8' : ['.js','.mjs'].includes(ext) ? 'text/javascript' : ext==='.css'?'text/css':ext==='.png' ? 'image/png' : 'application/octet-stream');
     res.setHeader('Cache-Control','no-store'); res.end(data);
   }catch(error){res.writeHead(404);res.end(String(error));}
 });
@@ -51,12 +52,17 @@ const origin=`http://127.0.0.1:${server.address().port}`;
 const browser=await chromium.launch({headless:true,...(process.env.LINEUP_BROWSER ? {executablePath:process.env.LINEUP_BROWSER} : {})});
 const errors=[];
 const contexts=[];
-const storageKey='lineupPlannerV10OrderInlineGame';
+const storageKey='skyDraftV2';
+const savedCount=(p,count)=>p.waitForFunction(async n=>{
+  const db=await new Promise(resolve=>{const r=indexedDB.open('sky-sharks-library-v2');r.onsuccess=()=>resolve(r.result);});
+  const size=await new Promise(resolve=>{const r=db.transaction('cards').objectStore('cards').index('scope').count('season-2026-C');r.onsuccess=()=>resolve(r.result);});
+  db.close();return size===n;
+},count,{timeout:12000});
 const report=[];
 const log=message => { report.push(message); console.log('PASS',message); };
 async function context(viewport,storageState){
   const ctx=await browser.newContext({viewport,storageState,reducedMotion:'reduce'}); contexts.push(ctx);
-  await ctx.route('https://www.gstatic.com/firebasejs/13.2.0/**',async route => {
+  await ctx.route('https://www.gstatic.com/firebasejs/13.5.1/**',async route => {
     const name=new URL(route.request().url()).pathname.split('/').pop();
     await route.fulfill({status:200,contentType:'text/javascript',body:await readFile(path.join(firebaseDir,name))});
   });
@@ -174,7 +180,9 @@ try{
   log('Incompatible substitutions preserve both versions and create a recovery backup on resolution');
 
   await pc.locator('#saveBtn').click();
-  await phone.waitForFunction(() => JSON.parse(localStorage.getItem('lineupPlannerSavedOrders') || '[]').length===1);
+  await savedCount(phone,1);
+  await match(pc,s=>Boolean(s.currentSavedOrderId && s.planStamp));
+  await match(phone,(s,stamp)=>s.planStamp===stamp,(await read(pc)).planStamp);
   await settled(pc); await settled(phone);
   log('Saved match records also synchronize automatically');
 
@@ -201,12 +209,116 @@ try{
   assert.equal((await read(pc)).game.opponent,beforeChoice.game.opponent);
   await pc.locator('#newGameCancelBtn').click(); await match(pc,s=>s.game.opponent==='確認中に届いた変更');
   await pc.locator('#newGameBtn').click(); await pc.locator('#newGameSaveBtn').click();
-  await phone.waitForFunction(()=>JSON.parse(localStorage.getItem('lineupPlannerSavedOrders') || '[]').length===2);
+  await savedCount(phone,2);
   await match(phone,s=>s.game.opponent==='' && s.game.place==='' && s.game.start==='' && s.game.limit==='' && s.game.format==='時間制' && s.game.innings===6 && s.selectedInning===0 && Object.keys(s.defenseChanges).length===0);
   await pc.locator('#settingsDoneBtn').click();
   await settled(pc); await settled(phone);
   assert.equal(await pc.locator('html').getAttribute('data-theme'),'dark'); assert.equal(await phone.locator('html').getAttribute('data-theme'),'light');
   log('Remote edits wait during the new-game choice; saved record and new game then sync automatically to the other device');
+
+  await pc.locator('#shareBtn').click();await pc.locator('#issueLink').click();
+  const link=await pc.locator('#shareResult input').inputValue();
+  assert.ok(link.startsWith(origin+'/viewer.html#s.'));
+  const viewerCtx=await context({width:390,height:844}),viewer=await viewerCtx.newPage();
+  await viewer.goto(link);await viewer.waitForSelector('#viewerLogin');
+  await viewer.evaluate(async()=>{
+    const {auth,authSdk}=window.emulatorOnly;
+    await authSdk.createUserWithEmailAndPassword(auth,'coach-'+Date.now()+'@example.invalid','emulator-only-pass');
+  });
+  await viewer.locator('.paper').waitFor();
+  assert.equal(await viewer.locator('input,textarea,[contenteditable=true]').count(),0);
+  const bad=await viewerCtx.newPage();await bad.goto(link.slice(0,-4)+'XXXX');await bad.getByText(/このリンクは利用できません/).waitFor();
+  await bad.close();await viewer.bringToFront();
+  await viewerCtx.setOffline(true);
+  await viewer.locator('.paper').waitFor({state:'detached'});
+  await viewerCtx.setOffline(false);
+  await viewer.locator('.paper').waitFor();
+  await phone.locator('#shareBtn').click();await phone.locator('[data-stop]').first().click();
+  await phone.getByText('共有を停止しました。',{exact:true}).waitFor();
+  await viewer.getByText(/このリンクは利用できません/).waitFor();
+  await viewer.reload();await viewer.getByText(/このリンクは利用できません/).waitFor();
+  await phone.locator('#closeShare').click();
+  await viewerCtx.close();await pc.locator('#closeShare').click();
+  log('Separate signed-in coach can only decrypt the selected snapshot, wrong keys fail, revocation closes the open viewer');
+
+  await pc.locator('button[data-tab="history"]').click();
+  await pc.locator('#seasonForm summary').click();await pc.locator('#addSeason').click();
+  await match(phone,s=>s.team.year==='2027' && s.team.division==='B');
+  await phone.locator('button[data-tab="players"]').click();await phone.locator('.number-input').first().fill('42');
+  await phone.locator('button[data-tab="order"]').click();await match(pc,s=>s.players[0].number==='42');
+  await settled(phone);await settled(pc);
+  await pc.locator('#seasonSelect').selectOption('season-2026-C');
+  await match(phone,s=>s.team.year==='2026' && s.players[0].number!=='42');
+  await savedCount(phone,2);await settled(pc);await settled(phone);
+  log('Season selection and roster edits sync both ways without changing the previous season');
+
+  const race=await pc.evaluate(async()=>{
+    const {db,dbSdk:sdk,auth}=window.emulatorOnly;
+    const {catalogAdapter}=await import('./cloud-sync.mjs?v='+window.LINEUP_APP_VERSION);
+    const adapter=catalogAdapter(db,sdk,auth.currentUser.uid);
+    const record={id:'test-race',scope:'test-race-scope',value:{label:'base'},stamp:'initial',revision:0};
+    await adapter.commit(record);
+    const results=await Promise.all(['pc','phone'].map(label=>adapter.commit({...record,stamp:label,revision:1,value:{label}})));
+    return {success:results.filter(r=>r.revision===2).length,conflicts:results.filter(r=>r.conflict&&r.remote.revision===2).length};
+  });
+  assert.deepEqual(race,{success:1,conflicts:1});
+  log('Two simultaneous archive writes detect a revision conflict without overwriting the winner');
+
+  const perf=await pc.evaluate(async()=>{
+    const {db,dbSdk:sdk,auth}=window.emulatorOnly;
+    if(db.app.options.projectId!=='demo-lineup-cloud-test')throw new Error('Emulator only');
+    const uid=auth.currentUser.uid,collection=sdk.collection(db,'lineupUsers',uid,'v2Records');
+    const st=JSON.parse(localStorage.skyDraftV2);delete st.newOrderBaseline;
+    const docs=[];
+    for(let y=0;y<5;y++){
+      const season='bench-season-'+y;
+      docs.push([season,'directory',{players:st.players,year:String(2031+y),division:'TEST'}]);
+      for(let i=0;i<130;i++){
+        const id=season+'-game-'+i,game={...st.game,opponent:'test-'+i};
+        const plans=[0,1,2].map(k=>({id:id+'-'+k,name:'plan-'+k,state:{...st,seasonId:season,matchId:id,game},stamp:'seed',updated:new Date().toISOString()}));
+        docs.push([id,season,{plans,game,final:'',updated:new Date().toISOString()}]);
+      }
+    }
+    for(let i=0;i<docs.length;i+=65){
+      const batch=sdk.writeBatch(db);
+      for(const [id,scope,value] of docs.slice(i,i+65))batch.set(sdk.doc(collection,id),{scope,revision:1,updatedAt:sdk.serverTimestamp(),payload:JSON.stringify(value),stamp:'seed'});
+      await batch.commit();
+    }
+    const read=async scope=>{
+      const t=performance.now(),snapshot=await sdk.getDocsFromServer(sdk.query(collection,sdk.where('scope','==',scope)));
+      return {scope,documents:snapshot.size,ms:Math.round(performance.now()-t)};
+    };
+    return [await read('directory'),await read('bench-season-0'),await read('bench-season-4')];
+  });
+  assert.equal(perf[0].documents,7); // Two seasons and five data sets, no spurious conflict copies.
+  assert.equal(perf[1].documents,130);assert.equal(perf[2].documents,130);
+  console.log('Emulator query measurements',JSON.stringify(perf));
+  log('650 additional fixtures / 1,950 plans in emulator: each season query returns 130 match documents');
+
+  // Simulate the first sign-in from a clean browser to a real v10 document.
+  const oldEmail=`upgrade-${Date.now()}@example.invalid`;
+  const registration=await fetch(`http://${authHost}/identitytoolkit.googleapis.com/v1/accounts:signUp?key=test-key`,{
+    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:oldEmail,password,returnSecureToken:true})
+  });
+  const account=await registration.json();assert.ok(account.localId);
+  const upgrade=await page(await context({width:390,height:844}));
+  const old=await read(upgrade);old.players[0].number='71';old.game.opponent='過年度テスト';
+  const payload=JSON.stringify({schema:1,state:old,history:[{id:'legacy-order',state:old,updatedAt:'2026-01-03T00:00:00Z'}]});
+  const seedUrl=`http://${firestore}/v1/projects/${projectId}/databases/(default)/documents/lineupUsers/${account.localId}/workspace/current`;
+  const headers={Authorization:'Bearer owner','Content-Type':'application/json'};
+  const seed=await fetch(seedUrl,{method:'PATCH',headers,body:JSON.stringify({fields:{schema:{integerValue:'1'},revision:{integerValue:'6'},payload:{stringValue:payload}}})});
+  assert.equal(seed.status,200);
+  await upgrade.evaluate(([name,pass])=>{const {auth,authSdk}=window.emulatorOnly;return authSdk.signInWithEmailAndPassword(auth,name,pass).then(()=>true);},[oldEmail,password]);
+  await settled(upgrade);await savedCount(upgrade,1);
+  await match(upgrade,s=>s.players[0].number==='71');
+  await upgrade.waitForFunction(async()=>{
+    const lib=new SkyLibrary.Library(()=>{},()=>{});
+    const item=await lib.get('season-2026-C');(await lib.db).close();
+    return item?.value.players[0].number==='71'&&!item.dirty;
+  },null,{timeout:10000});
+  await upgrade.reload();await settled(upgrade);await savedCount(upgrade,1);
+  assert.equal((await (await fetch(seedUrl,{headers})).json()).fields.payload.stringValue,payload);
+  log('First authenticated workspace migration preserves the legacy document, roster and history across restart');
 
   for(const p of [pc,phone]) assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
   const out=process.env.LINEUP_SCREENSHOTS;
@@ -220,7 +332,7 @@ try{
       await mkdir(process.env.LINEUP_SCREENSHOTS,{recursive:true});
       await p.screenshot({path:path.join(process.env.LINEUP_SCREENSHOTS,`failure-${index}.png`),fullPage:true});
     }
-    console.error('Browser state',await p.evaluate(() => ({state:JSON.parse(localStorage.getItem('lineupPlannerV10OrderInlineGame')),status:window.testSync?.status,active:document.activeElement?.tagName,player:JSON.parse(localStorage.getItem('lineupPlannerV10OrderInlineGame'))?.players[0]})),errors);
+    console.error('Browser state',await p.evaluate(() => ({status:window.testSync?.status,active:document.activeElement?.tagName,revision:window.testSync?.meta?.revision,warning:document.querySelector('#storageWarning')?.textContent,archive:document.querySelector('#savedTime')?.textContent,viewer:document.querySelector('#viewer')?.innerText.slice(0,40)})),errors);
   }
   throw error;
 }finally{
