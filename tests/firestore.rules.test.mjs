@@ -92,3 +92,50 @@ test('coach link requires authentication and exact ID, is immutable, and only ow
   await assertSucceeds(updateDoc(ref(owner),stop));await assertSucceeds(deleteDoc(issued(owner)));
   await assertFails(getDoc(ref(viewer)));await assertFails(setDoc(ref(owner),data));
 });
+
+
+const card=(db,id='test-match')=>doc(db,'lineupUsers','owner','v3Cards',id);
+const header=revision=>({schemaVersion:3,scope:'sample-season',stamp:'v'+revision,revision,payload:'{}',deleted:false,restore:false,updatedAt:serverTimestamp()});
+const part=revision=>({schemaVersion:3,revision,stamp:'p'+revision,payload:'{}',updatedAt:serverTimestamp()});
+
+test('V3 cards are private, sequential, scoped, and soft deletion requires explicit restoration',async()=>{
+  const db=env.authenticatedContext('owner').firestore(),ref=card(db);
+  await assertSucceeds(setDoc(ref,header(1)));
+  for(const other of [env.unauthenticatedContext().firestore(),env.authenticatedContext('viewer').firestore()]){
+    await assertFails(getDoc(card(other)));
+    await assertFails(getDocs(collection(other,'lineupUsers','owner','v3Cards')));
+    await assertFails(setDoc(card(other),header(2)));
+    await assertFails(getDoc(doc(card(other),'parts','a')));
+    await assertFails(getDoc(doc(other,'lineupUsers','owner','workspace','studioV3')));
+  }
+  for(const illegal of [header(1),header(3),{...header(2),scope:'other'},{...header(2),schemaVersion:2},{...header(2),extra:true}])await assertFails(setDoc(ref,illegal));
+  await assertFails(deleteDoc(ref));
+  await assertSucceeds(setDoc(ref,{...header(2),deleted:true}));
+  await assertFails(setDoc(ref,header(3)));
+  await assertSucceeds(setDoc(ref,{...header(3),restore:true}));
+});
+test('V3 body must commit atomically with its header, never public or listable',async()=>{
+  const {writeBatch}=require('firebase/firestore');
+  const db=env.authenticatedContext('owner').firestore(),ref=card(db),body=doc(ref,'parts','a');
+  const batch=writeBatch(db);batch.set(ref,header(1));batch.set(body,part(1));
+  await assertSucceeds(batch.commit());await assertSucceeds(getDoc(body));
+  await assertFails(setDoc(body,part(2)));
+  await assertFails(getDocs(collection(ref,'parts')));
+  await assertFails(deleteDoc(body));
+  const viewer=env.authenticatedContext('viewer').firestore();
+  await assertFails(setDoc(doc(card(viewer),'parts','a'),part(2)));
+  const mismatch=writeBatch(db);mismatch.set(ref,header(2));mismatch.set(body,part(3));
+  await assertFails(mismatch.commit());
+});
+test('UTF-8 draft and single body boundaries at 849999, 850000, 850001 bytes',async()=>{
+  const {writeBatch}=require('firebase/firestore');
+  const db=env.authenticatedContext('owner').firestore(),ref=doc(db,'lineupUsers','owner','workspace','studioV3');
+  for(const [i,n] of [849999,850000,850001].entries()){
+    const payload='球'.repeat(283333)+'x'.repeat(i);
+    assert.equal(Buffer.byteLength(payload),n);
+    const check=i===2?assertFails:assertSucceeds;
+    await check(setDoc(ref,{...record(i+1),payload}));
+    const batch=writeBatch(db);batch.set(card(db),header(i+1));batch.set(doc(card(db),'parts','a'),{...part(i+1),payload});
+    await check(batch.commit());
+  }
+});

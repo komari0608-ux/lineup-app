@@ -52,9 +52,9 @@ const origin=`http://127.0.0.1:${server.address().port}`;
 const browser=await chromium.launch({headless:true,...(process.env.LINEUP_BROWSER ? {executablePath:process.env.LINEUP_BROWSER} : {})});
 const errors=[];
 const contexts=[];
-const storageKey='skyDraftV2';
+const storageKey='skyDraftV3';
 const savedCount=(p,count)=>p.waitForFunction(async n=>{
-  const db=await new Promise(resolve=>{const r=indexedDB.open('sky-sharks-library-v2');r.onsuccess=()=>resolve(r.result);});
+  const db=await new Promise(resolve=>{const r=indexedDB.open('sky-sharks-library-v3');r.onsuccess=()=>resolve(r.result);});
   const size=await new Promise(resolve=>{const r=db.transaction('cards').objectStore('cards').index('scope').count('season-2026-C');r.onsuccess=()=>resolve(r.result);});
   db.close();return size===n;
 },count,{timeout:12000});
@@ -62,6 +62,7 @@ const report=[];
 const log=message => { report.push(message); console.log('PASS',message); };
 async function context(viewport,storageState){
   const ctx=await browser.newContext({viewport,storageState,reducedMotion:'reduce'}); contexts.push(ctx);
+  await ctx.route('https://**/*',route=>route.abort());
   await ctx.route('https://www.gstatic.com/firebasejs/13.5.1/**',async route => {
     const name=new URL(route.request().url()).pathname.split('/').pop();
     await route.fulfill({status:200,contentType:'text/javascript',body:await readFile(path.join(firebaseDir,name))});
@@ -100,19 +101,19 @@ try{
 
   await inning(pc,3); await match(phone,s => s.selectedInning===3);
   await pc.locator('.bench-wrap > summary').click();
-  await pc.locator('#orderList .player-name').nth(0).click(); await pc.locator('#benchList .bench-chip').filter({hasText:'ゆうと'}).click();
+  await pc.locator('#orderList .player-name').nth(0).click(); await pc.locator('#benchList .bench-chip').filter({hasText:'選手J'}).click();
   await match(phone,s => s.lineupByInning[3][0]==='p10'); await settled(pc); await settled(phone);
   await swap(phone,2,3); await match(pc,s => s.defenseChanges.p3?.[3]==='2'); await settled(phone); await settled(pc);
   log('PC substitution and phone defense swap automatically arrive on the other device');
 
   await inning(phone,5); await match(pc,s => s.selectedInning===5);
   await phone.locator('.bench-wrap > summary').click();
-  await phone.locator('#orderList .player-name').nth(0).click(); await phone.locator('#benchList .bench-chip').filter({hasText:'はると'}).click();
+  await phone.locator('#orderList .player-name').nth(0).click(); await phone.locator('#benchList .bench-chip').filter({hasText:'選手A'}).click();
   await match(pc,s => s.lineupByInning[5][0]==='p1');
   const history=await read(pc);
   for(const i of [2,3,5,1,5]){
     await inning(pc,i); await match(phone,(s,i) => s.selectedInning===i,i);
-    const label=i===3 ? 'ゆうと' : 'はると';
+    const label=i===3 ? '選手J' : '選手A';
     assert.match(await phone.locator('#orderList .player-name').nth(0).innerText(),new RegExp(label));
   }
   const after=await read(pc);
@@ -257,8 +258,8 @@ try{
     const {catalogAdapter}=await import('./cloud-sync.mjs?v='+window.LINEUP_APP_VERSION);
     const adapter=catalogAdapter(db,sdk,auth.currentUser.uid);
     const record={id:'test-race',scope:'test-race-scope',value:{label:'base'},stamp:'initial',revision:0};
-    await adapter.commit(record);
-    const results=await Promise.all(['pc','phone'].map(label=>adapter.commit({...record,stamp:label,revision:1,value:{label}})));
+    await adapter.commit(record,[]);
+    const results=await Promise.all(['pc','phone'].map(label=>adapter.commit({...record,stamp:label,revision:1,value:{label}},[])));
     return {success:results.filter(r=>r.revision===2).length,conflicts:results.filter(r=>r.conflict&&r.remote.revision===2).length};
   });
   assert.deepEqual(race,{success:1,conflicts:1});
@@ -267,33 +268,85 @@ try{
   const perf=await pc.evaluate(async()=>{
     const {db,dbSdk:sdk,auth}=window.emulatorOnly;
     if(db.app.options.projectId!=='demo-lineup-cloud-test')throw new Error('Emulator only');
-    const uid=auth.currentUser.uid,collection=sdk.collection(db,'lineupUsers',uid,'v2Records');
-    const st=JSON.parse(localStorage.skyDraftV2);delete st.newOrderBaseline;
-    const docs=[];
-    for(let y=0;y<5;y++){
-      const season='bench-season-'+y;
-      docs.push([season,'directory',{players:st.players,year:String(2031+y),division:'TEST'}]);
-      for(let i=0;i<130;i++){
-        const id=season+'-game-'+i,game={...st.game,opponent:'test-'+i};
-        const plans=[0,1,2].map(k=>({id:id+'-'+k,name:'plan-'+k,state:{...st,seasonId:season,matchId:id,game},stamp:'seed',updated:new Date().toISOString()}));
-        docs.push([id,season,{plans,game,final:'',updated:new Date().toISOString()}]);
+    const uid=auth.currentUser.uid,collection=sdk.collection(db,'lineupUsers',uid,'v3Cards');
+    const {catalogAdapter}=await import('./cloud-sync.mjs?v='+window.LINEUP_APP_VERSION);
+    const adapter=catalogAdapter(db,sdk,uid),st=SkyLibrary.cleanState(JSON.parse(localStorage.skyDraftV3));
+    const day='2031-07-08T09:30:00.000Z';
+    const start=performance.now();
+    const groups=[];
+    for(let y=0;y<10;y++){
+      const scope='bench-season-'+y;
+      const dir={year:String(2031+y),division:'TEST',body:'roster-seed'};
+      await adapter.commit({id:scope,scope:'directory',value:dir,stamp:'seed',revision:0},
+        [{pid:'roster',stamp:dir.body,value:{players:st.players,year:dir.year,division:dir.division}}]);
+      for(let a=0;a<130;a+=10){
+        const batch=sdk.writeBatch(db);
+        for(let i=a;i<a+10;i++){
+          const id=scope+'-game-'+i,game={...st.game,opponent:'架空チーム'+i,date:(2031+y)+'-07-08'};
+          const plans=[0,1,2].map(k=>({id:'p'+k,name:'想定'+k,body:'seed',stamp:'seed',updated:day}));
+          const ref=sdk.doc(collection,id);
+          const common={schemaVersion:3,revision:1,updatedAt:sdk.serverTimestamp(),stamp:'seed'};
+          batch.set(ref,{...common,deleted:false,restore:false,scope,payload:JSON.stringify({plans,game,final:'p0',created:day,updated:day})});
+          for(const p of plans){
+            const state={...st,matchId:id,seasonId:scope,game,currentSavedOrderId:p.id,planName:p.name,planStamp:p.stamp};
+            batch.set(sdk.doc(ref,'parts',p.id),{...common,payload:JSON.stringify(state)});
+          }
+        }
+        groups.push(batch.commit());
+        if(groups.length===3)await Promise.all(groups.splice(0));
       }
     }
-    for(let i=0;i<docs.length;i+=65){
-      const batch=sdk.writeBatch(db);
-      for(const [id,scope,value] of docs.slice(i,i+65))batch.set(sdk.doc(collection,id),{scope,revision:1,updatedAt:sdk.serverTimestamp(),payload:JSON.stringify(value),stamp:'seed'});
-      await batch.commit();
-    }
+    await Promise.all(groups);
+    const seedMs=performance.now()-start;
     const read=async scope=>{
       const t=performance.now(),snapshot=await sdk.getDocsFromServer(sdk.query(collection,sdk.where('scope','==',scope)));
-      return {scope,documents:snapshot.size,ms:Math.round(performance.now()-t)};
+      return {scope,documents:snapshot.size,ms:Math.round(performance.now()-t),
+        bytes:snapshot.docs.reduce((n,d)=>n+new TextEncoder().encode(d.data().payload).length,0)};
     };
-    return [await read('directory'),await read('bench-season-0'),await read('bench-season-4')];
+    const queries=await Promise.all(['directory','bench-season-0','bench-season-9'].map(read));
+    const lib=new SkyLibrary.Library(()=>{},()=>{});
+    lib.cloud=adapter;
+    const id='bench-season-9-game-9';
+    await lib.accept([await adapter.header(id)],lib.session);
+    const beforeRead=adapter.metrics.parts;
+    const t=performance.now(),rec=await lib.get(id),detailMs=performance.now()-t;
+    const baseline=new TextEncoder().encode(JSON.stringify(rec.value)).length;
+    const cachedAt=performance.now();await lib.get(id);
+    const cachedMs=performance.now()-cachedAt;
+    await lib.edit(id,rec.scope,v=>{v.plans[1].state.players[1].nickname='同期差分';v.plans[1].stamp='changed';return v;});
+    const wait=async pred=>{
+      const end=performance.now()+12000;
+      while(!await pred()){if(performance.now()>end)throw new Error('sync timeout');await new Promise(r=>setTimeout(r,40));}
+    };
+    await wait(async()=>!(await lib.raw(id)).dirty);
+    const delta=adapter.metrics.last;
+    const detailReads=adapter.metrics.parts-beforeRead;
+    const stale=await adapter.header(id);
+    await lib.edit(id,rec.scope,v=>({...v,deleted:day}));
+    await wait(async()=>!(await lib.raw(id)).dirty);
+    const conflict=await adapter.commit({...stale,stamp:'stale-device'},[]);
+    // Recreate a disconnected device with old cache and a crashed tab's durable queue.
+    lib.stop();
+    const prior=await lib.raw(id),dbForTest=await lib.db;
+    await new Promise((ok,fail)=>{
+      const tx=dbForTest.transaction('cards','readwrite');
+      tx.objectStore('cards').put({...stale,stamp:'restarting',dirty:1,dirtyParts:[]});
+      tx.oncomplete=ok;tx.onabort=fail;
+    });
+    const reopened=new SkyLibrary.Library(()=>{},()=>{});
+    reopened.cloud=adapter;
+    await reopened.drain();
+    const local=(await reopened.conflicts()).find(c=>c.id===id);
+    const after=await reopened.raw(id);
+    return {queries,seedMs,detailMs,cachedMs,detailReads,baseline,delta,
+      tombstone:!!(conflict.conflict&&prior.value.deleted&&after.value.deleted),queuedCopy:local?.value.plans.length};
   });
-  assert.equal(perf[0].documents,7); // Two seasons and five data sets, no spurious conflict copies.
-  assert.equal(perf[1].documents,130);assert.equal(perf[2].documents,130);
-  console.log('Emulator query measurements',JSON.stringify(perf));
-  log('650 additional fixtures / 1,950 plans in emulator: each season query returns 130 match documents');
+  assert.equal(perf.queries[0].documents,12);
+  assert.equal(perf.queries[1].documents,130);assert.equal(perf.queries[2].documents,130);
+  assert.equal(perf.delta.parts,1);assert.equal(perf.detailReads,3);
+  assert.equal(perf.tombstone,true);assert.equal(perf.queuedCopy,3);
+  console.log('Emulator measurements',JSON.stringify(perf));
+  log('10 seasons / 1300 games / 3900 plans, detail lazy-load, one body changed, stale deletion and queue replay');
 
   // Simulate the first sign-in from a clean browser to a real v10 document.
   const oldEmail=`upgrade-${Date.now()}@example.invalid`;
@@ -302,7 +355,7 @@ try{
   });
   const account=await registration.json();assert.ok(account.localId);
   const upgrade=await page(await context({width:390,height:844}));
-  const old=await read(upgrade);old.players[0].number='71';old.game.opponent='過年度テスト';
+  const old=await read(upgrade);old.seasonId='season-2026-C';old.players[0].number='71';old.game.opponent='過年度テスト';
   const payload=JSON.stringify({schema:1,state:old,history:[{id:'legacy-order',state:old,updatedAt:'2026-01-03T00:00:00Z'}]});
   const seedUrl=`http://${firestore}/v1/projects/${projectId}/databases/(default)/documents/lineupUsers/${account.localId}/workspace/current`;
   const headers={Authorization:'Bearer owner','Content-Type':'application/json'};

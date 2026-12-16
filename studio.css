@@ -5,7 +5,7 @@ html[data-theme=dark]{--navy:#091931;--sea:#75bdff;--muted:#aebfd5;--ink:#edf5ff
 body{background:var(--bg);color:var(--ink)}
 .top,html[data-theme=dark] .top{background:var(--navy);color:white;border:0;border-radius:0 0 17px 17px;padding:calc(6px + env(safe-area-inset-top)) 10px 9px;margin-top:-5px;box-shadow:0 3px 15px #02142d19}
 .title-text,html[data-theme=dark] .title-text{color:#fff;font-size:clamp(13px,4vw,19px);font-weight:900;letter-spacing:.035em;font-style:italic}
-.title-text:after{display:block;content:"LINEUP  /  2.0";font-size:9px;font-weight:750;letter-spacing:.18em;font-style:normal;color:#8dc7ff}
+.title-text:after{display:block;content:"LINEUP  /  3.0";font-size:9px;font-weight:750;letter-spacing:.18em;font-style:normal;color:#8dc7ff}
 .top .settings-btn,.top .share-btn,.top .save-btn{border-radius:12px;background:#173963;color:white;border:1px solid #395b82;box-shadow:none}
 .top .save-btn{background:#1268bc;border-color:#2682d9}
 .top .save-chip.cloud-attention{font-size:0;width:9px;height:9px;border-radius:50%;background:#ffac4c}
@@ -121,6 +121,15 @@ html:not([data-theme=dark]) .gamebox{background:var(--surface-soft);border-color
   .history-tools #homeActions{justify-content:flex-end}
   .game-field-label{font-size:13px}
 }
+.form-grid label,.form-grid input,#seasonSelect{min-width:0}
+#seasonStart{box-sizing:border-box;min-height:42px;max-width:100%;appearance:none}
+#seasonSelect{max-width:100%;flex:1}
+.game-line:has(#gameNumber){grid-template-columns:1fr}
+.game-line:has(#gameNumber) label{display:flex;align-items:center;gap:12px}
+#gameNumber{flex:1;width:0;min-width:0}
+#archiveConflicts,.migration-tools{font-size:13px;line-height:1.55;overflow-wrap:anywhere}
+.migration-tools summary{padding:10px 0;cursor:pointer}
+.migration-tools button{background:var(--surface-soft);color:var(--text);border:1px solid var(--line);min-height:42px;padding-inline:12px}
 @page{size:A4 portrait;margin:12mm}
 @media print{
   body,html{background:white!important;color:black!important;padding:0!important;margin:0!important;overflow:visible!important;overscroll-behavior:auto}
