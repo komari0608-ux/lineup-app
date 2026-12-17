@@ -58,14 +58,14 @@ function validateCard(card){
     refs(card).some(p=>!safeId(p.id)||!safeId(p.body))||
     new Set(refs(card).map(p=>p.id)).size!==refs(card).length)throw new Error('年度・試合の管理情報を確認してください。');
 }
-function splitRecord(record,previous,before){
+function splitRecord(record,previous,before,migrationStamp){
   const {id,scope,value:v,...meta}=record;
   check(id,scope,v);
   const parts=[],pending=new Set(previous?.dirtyParts||[]);
   function body(pid,value,old,token){
     if(token&&same(value,old))return token;
     if(size(value)>850000)throw new Error('1案または年度名簿が850,000バイトを超えています。入力内容は保持しています。');
-    const stamp=uid();
+    const stamp=migrationStamp||uid();
     parts.push({id,pid,stamp,value});pending.add(pid);
     return stamp;
   }
@@ -263,17 +263,22 @@ class Library{
       if(await request(meta.get(marker)))return 'skipped';
       const {id,scope,value}=row;
       const old=await request(cards.get(id));
+      // The migration marker hashes the whole canonical source row, including
+      // the scope and ID. Both devices must agree on header AND body versions.
+      const migrationStamp=/^migrated-[0-9a-f]{64}$/.test(marker)?marker:undefined;
       let result='created';
       if(old&&!old.seed){
         const prev=await readParts(tx,old);
-        if(old.scope===scope&&prev.every((p,i)=>p?.stamp===refs(old)[i].body)&&
-          same(assemble(old,prev).value,value))result='skipped';
+        if(old.scope===scope&&((migrationStamp&&old.stamp===migrationStamp)||
+          (prev.every((p,i)=>p?.stamp===refs(old)[i].body)&&same(assemble(old,prev).value,value))))result='skipped';
         else{
           tx.objectStore('conflicts').put({key:marker,id,scope,value});
           result='conflict';
         }
       }else{
-        write(tx,splitRecord(newRecord(id,scope,value)));
+        const rec=newRecord(id,scope,value);
+        if(migrationStamp)rec.stamp=migrationStamp;
+        write(tx,splitRecord(rec,null,null,migrationStamp));
         const saved=await request(cards.get(id));
         const copy=assemble(saved,await readParts(tx,saved)).value;
         if(!same(value,copy))throw new Error('移行検証に失敗しました。');

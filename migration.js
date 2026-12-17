@@ -87,7 +87,8 @@ async function migrate(lib,input,normalize,progress){
   for(const row of rows){
     if(row.scope!=='directory'&&!seasons.has(row.scope)&&!await lib.raw(row.scope)){
       const value={year:'0000',label:'未分類',division:'未分類',team:{},retired:[],players:[],unclassified:true};
-      await lib.migrateOne({id:row.scope,scope:'directory',value},'placeholder-'+row.scope);
+      const placeholder={id:row.scope,scope:'directory',value};
+      await lib.migrateOne(placeholder,'migrated-'+await hash(stable(placeholder)));
     }
     if(row.scope===unclassified||row.value.unclassified)stat.unknown++;
     const marker='migrated-'+await hash(stable(row));

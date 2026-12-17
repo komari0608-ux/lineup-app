@@ -1,3 +1,4 @@
+import {syntheticIndex} from './synthetic-index.mjs';
 // Runs the production editor and Firebase SDK in two isolated browser contexts.
 // Only the test HTTP server rewrites configuration to LOCAL emulators. Never deploy it.
 import assert from 'node:assert/strict';
@@ -32,7 +33,7 @@ const server=createServer(async (req,res) => {
     const resolved=path.resolve(root,name);
     if(!resolved.startsWith(root)) throw new Error('Invalid test file');
     let data=await readFile(resolved);
-    if(name==='index.html') data=Buffer.from(data.toString().replace("['lineup-app-b4f4e.web.app','lineup-app-b4f4e.firebaseapp.com']","['127.0.0.1']"));
+    if(name==='index.html') data=Buffer.from(syntheticIndex(data).replace("['lineup-app-b4f4e.web.app','lineup-app-b4f4e.firebaseapp.com']","['127.0.0.1']"));
     if(name==='cloud-sync.mjs') data=Buffer.from(data.toString()
       .replace("config.projectId !== 'lineup-app-b4f4e'",`config.projectId !== '${projectId}'`)
       .replace('const auth = authSdk.getAuth(app);',`const auth = authSdk.getAuth(app);
@@ -372,6 +373,36 @@ try{
   await upgrade.reload();await settled(upgrade);await savedCount(upgrade,1);
   assert.equal((await (await fetch(seedUrl,{headers})).json()).fields.payload.stringValue,payload);
   log('First authenticated workspace migration preserves the legacy document, roster and history across restart');
+
+  // Two devices can carry identical V2 records before the V3 rollout.
+  const fixture=await read(pc);
+  const migrateCopy=async (p,state)=>p.evaluate(async state=>{
+    const lib=new SkyLibrary.Library(()=>{},()=>{});
+    const id='upgrade-device-pair',scope='season-2026-C',pid='old-plan-a';
+    const updated='2026-01-01T10:00:00Z';
+    Object.assign(state,{matchId:id,seasonId:scope,currentSavedOrderId:pid,planStamp:'unchanged'});
+    const plan={id:pid,stamp:'unchanged',updated,name:'架空の旧プラン',state};
+    await SkyMigration.migrate(lib,{schemaVersion:2,records:[{id,scope,value:{updated,game:state.game,final:pid,plans:[plan]}}]},x=>x);
+    return (await lib.raw(id)).stamp;
+  },state);
+  const pair=await Promise.all([migrateCopy(pc,fixture),migrateCopy(phone,fixture)]);
+  assert.equal(pair[0],pair[1]);
+  const states=await Promise.all([pc,phone].map(p=>p.evaluate(async()=>{
+    const {db,dbSdk,auth}=window.emulatorOnly;
+    const {catalogAdapter}=await import('./cloud-sync.mjs?v='+window.LINEUP_APP_VERSION);
+    const lib=new SkyLibrary.Library(()=>{},()=>{}),id='upgrade-device-pair';
+    lib.cloud=catalogAdapter(db,dbSdk,auth.currentUser.uid);
+    await lib.push(id);
+    const remote=await lib.cloud.header(id),cached=await lib.get(id);
+    return [remote.revision,cached.dirty,remote.value.plans[0].body===(await lib.raw(id)).value.plans[0].body,
+      (await lib.conflicts()).filter(c=>c.id===id).length,lib.cloud.metrics.parts];
+  })));
+  assert.deepEqual(states,[[1,0,true,0,0],[1,0,true,0,0]]);
+  const modified=structuredClone(fixture);
+  modified.players[0].nickname='別の端末の競合編集';
+  await migrateCopy(phone,modified);
+  assert.equal(await phone.evaluate(async()=> (await new SkyLibrary.Library(()=>{},()=>{}).conflicts()).filter(c=>c.id==='upgrade-device-pair').length),1);
+  log('Identical cross-device migration commits only once and different inputs are retained as conflicts');
 
   for(const p of [pc,phone]) assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
   const out=process.env.LINEUP_SCREENSHOTS;

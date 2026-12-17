@@ -991,16 +991,16 @@
   const today = new Date();
   const todayText = new Date(today.getTime() - today.getTimezoneOffset() * 60000).toISOString().slice(0,10);
   const defaultPlayers = [
-    { id:'p1', nickname:'選手A', fullName:'', number:'', color:'#e85d04', status:'' },
-    { id:'p2', nickname:'選手B', fullName:'', number:'', color:'#1b8a5a', status:'' },
-    { id:'p3', nickname:'選手C', fullName:'', number:'', color:'#2f80ed', status:'' },
-    { id:'p4', nickname:'選手D', fullName:'', number:'', color:'#8a4ce8', status:'' },
-    { id:'p5', nickname:'選手E', fullName:'', number:'', color:'#cc3bd9', status:'' },
-    { id:'p6', nickname:'選手F', fullName:'', number:'', color:'#e3342f', status:'' },
-    { id:'p7', nickname:'選手G', fullName:'', number:'', color:'#1492a8', status:'' },
-    { id:'p8', nickname:'選手H', fullName:'', number:'', color:'#5b8c2a', status:'' },
-    { id:'p9', nickname:'選手I', fullName:'', number:'', color:'#b76e00', status:'' },
-    { id:'p10', nickname:'選手J', fullName:'', number:'', color:'#4338ca', status:'' }
+    { id:'p1', nickname:'はると', fullName:'', number:'', color:'#e85d04', status:'' },
+    { id:'p2', nickname:'ひなた', fullName:'', number:'', color:'#1b8a5a', status:'' },
+    { id:'p3', nickname:'とうり', fullName:'', number:'', color:'#2f80ed', status:'' },
+    { id:'p4', nickname:'まほろと', fullName:'', number:'', color:'#8a4ce8', status:'' },
+    { id:'p5', nickname:'いっと', fullName:'', number:'', color:'#cc3bd9', status:'' },
+    { id:'p6', nickname:'たろう', fullName:'', number:'', color:'#e3342f', status:'' },
+    { id:'p7', nickname:'しゅんぺい', fullName:'', number:'', color:'#1492a8', status:'' },
+    { id:'p8', nickname:'たいち', fullName:'', number:'', color:'#5b8c2a', status:'' },
+    { id:'p9', nickname:'しゅんすけ', fullName:'', number:'', color:'#b76e00', status:'' },
+    { id:'p10', nickname:'ゆうと', fullName:'', number:'', color:'#4338ca', status:'' }
   ];
   const defaultStartPositions = { p1:'5', p2:'6', p3:'8', p4:'2', p5:'1', p6:'3', p7:'4', p8:'7', p9:'9', p10:'B' };
 
@@ -1189,8 +1189,8 @@
   function createDefaultState(){
     const st = {
       version: 10,
-      team: { year:'2026', division:'C', name:'サンプルチーム' },
-      game: { date: todayText, place:'市民球場', start:'14:00', format:'時間制', limit:'80', innings:6, opponent:'' },
+      team: { year:'2026', division:'C', name:'旭丘スカイシャークス' },
+      game: { date: todayText, place:'旭丘小', start:'14:00', format:'時間制', limit:'80', innings:6, opponent:'' },
       settings: { displayMode:'nick', dhEnabled:false, fontFamily:readStoredLineupFont(), themeMode:readStoredTheme() },
       battingMode: 'all',
       selectedInning: 0,
@@ -1265,7 +1265,7 @@
     st ||= createDefaultState();
     const incomingVersion = Number(st.version || 0);
     st.version = 10;
-    st.team ||= { year:'2026', division:'C', name:'サンプルチーム' };
+    st.team ||= { year:'2026', division:'C', name:'旭丘スカイヤーズ' };
     st.game ||= { date: todayText, place:'', start:'14:00', format:'時間制', limit:'80', innings:6, opponent:'' };
     st.game.date ||= todayText;
     st.game.opponent ||= '';

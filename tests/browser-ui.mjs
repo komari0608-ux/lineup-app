@@ -1,3 +1,4 @@
+import {syntheticIndex} from './synthetic-index.mjs';
 // Editor regression tests with isolated browser storage. No cloud writes.
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
@@ -14,7 +15,7 @@ const server=createServer(async(req,res) => {
     const file=path.resolve(root,name);
     if(!file.startsWith(root)) throw new Error('Invalid path');
     res.setHeader('Content-Type',name.endsWith('.html') ? 'text/html; charset=utf-8' : name.endsWith('js') ? 'text/javascript' : name.endsWith('.css')?'text/css':'application/octet-stream');
-    res.setHeader('Cache-Control','no-store'); res.end(await readFile(file));
+    res.setHeader('Cache-Control','no-store'); res.end(name==='index.html'?syntheticIndex(await readFile(file)):await readFile(file));
   }catch{res.writeHead(404);res.end();}
 });
 await new Promise(resolve => server.listen(0,'127.0.0.1',resolve));

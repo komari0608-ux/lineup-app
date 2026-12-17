@@ -1,3 +1,4 @@
+import {syntheticIndex} from './synthetic-index.mjs';
 // Loopback only. Production hostnames, Firebase configuration and real accounts are not served.
 import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
@@ -29,6 +30,7 @@ export async function preview(port=0,demo=null){
     }
     try{
       let body=await readFile(new URL('../'+p,import.meta.url));
+      if(p==='index.html')body=syntheticIndex(body);
       if(demo&&p==='cloud-sync.mjs'){
         body=body.toString().replace(/const base = .https:\/\/www\.gstatic\.com\/firebasejs\/.*?;/,"const base = '/sdk';")
           .replace("config.projectId !== 'lineup-app-b4f4e'","config.projectId !== 'demo-lineup-cloud-test'")

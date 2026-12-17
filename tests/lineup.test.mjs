@@ -1,10 +1,11 @@
+import {syntheticIndex} from './synthetic-index.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import { WorkspaceSync, canonical, validateWorkspace, mergeWorkspaces } from '../cloud-sync.mjs';
 
-const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+const html = syntheticIndex(fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8'));
 const mainScript = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)][1][1];
 export function editor(initialStorage = {}){
   const storage = new Map(Object.entries(initialStorage));
