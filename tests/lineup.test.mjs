@@ -1,10 +1,11 @@
+import {syntheticIndex} from './synthetic-index.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import { WorkspaceSync, canonical, validateWorkspace, mergeWorkspaces } from '../cloud-sync.mjs';
 
-const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+const html = syntheticIndex(fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8'));
 const mainScript = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)][1][1];
 export function editor(initialStorage = {}){
   const storage = new Map(Object.entries(initialStorage));
@@ -76,8 +77,8 @@ test('multiple replacements and re-entry stay under one of nine batting slots', 
   assert.equal(plan.slots.length,9);
   assert.deepEqual(JSON.parse(JSON.stringify(plan.slots[0].segments.map(s => [s.id,s.start,s.end]))),[['p1',1,2],['p10',3,4],['p1',5,6]]);
   const text = api.buildSimpleShareTextForState(api.get());
-  assert.match(text,/1番 はると　初期：三 \/ 想定1：交代 \/ 想定2：三/);
-  assert.match(text,/→ ゆうと　想定1：三 \/ 想定2：交代/);
+  assert.match(text,/1番 選手A　初期：三 \/ 想定1：交代 \/ 想定2：三/);
+  assert.match(text,/→ 選手J　想定1：三 \/ 想定2：交代/);
   assert.doesNotMatch(text,/10番/);
   assert.doesNotMatch(text,/回|メモ/);
   const table = api.buildCompactCoachTable(api.get());
@@ -97,7 +98,7 @@ test('all-batting defense changes retain all batters and never imply leaving the
   assert.ok(plan.slots.every(slot => slot.segments.length === 1));
   const text = api.buildSimpleShareTextForState(api.get());
   assert.match(text,/全員打ち：ベンチの選手も打順/);
-  assert.match(text,/10番 ゆうと　初期：ベ \/ 想定1：三/);
+  assert.match(text,/10番 選手J　初期：ベ \/ 想定1：三/);
   assert.ok(api.buildCompactCoachTable(api.get()).rows.every(row => !row.substitute));
 });
 
@@ -148,7 +149,7 @@ test('absent players are excluded and share output does not depend on the select
   const api = nine(); api.get().attendanceByPlayerId.p10 = 'absent';
   api.ensureStructures();
   const before = api.buildSimpleShareTextForState(api.get());
-  assert.doesNotMatch(before,/ゆうと/);
+  assert.doesNotMatch(before,/選手J/);
   api.selected(6);
   assert.equal(api.buildSimpleShareTextForState(api.get()),before);
 });

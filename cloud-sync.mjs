@@ -32,11 +32,11 @@ export function validateWorkspace(value){
     if(Object.entries(st.startPositions || {}).some(([id,pos]) => !ids.has(id) || !positions.has(pos))) return false;
     if(Object.entries(st.defenseChanges || {}).some(([id,changes]) => !ids.has(id) || !object(changes) || Object.entries(changes).some(([inning,pos]) => !/^[1-9]$/.test(inning) || !positions.has(pos)))) return false;
     if(st.settings !== undefined && !object(st.settings)) return false;
-    for(const key of ['date','place','start','format','opponent','tournament']) if(st.game[key] !== undefined && (typeof st.game[key] !== 'string' || st.game[key].length > 1000)) return false;
+    for(const key of ['date','place','start','format','opponent','tournament','gameNumber']) if(st.game[key] !== undefined && (typeof st.game[key] !== 'string' || st.game[key].length > 1000)) return false;
     return true;
   };
-  if(!object(value) || !safeKeys(value) || value.schema !== 1 || !validState(value.state) || !Array.isArray(value.history) || value.history.length > 50 || new Set(value.history.map(entry => entry?.id)).size !== value.history.length || value.history.some(entry => !object(entry) || typeof entry.id !== 'string' || !validState(entry.state))) throw new Error('選手・オーダーのバックアップ形式を確認してください。');
-  if(new TextEncoder().encode(canonical(value)).byteLength > MAX_WORKSPACE_BYTES) throw new Error('共有できる容量を超えています。バックアップ保存後に古い記録を整理してください。');
+  if(!object(value) || !safeKeys(value) || value.schema !== 1 || !validState(value.state) || !Array.isArray(value.history) || new Set(value.history.map(entry => entry?.id)).size !== value.history.length || value.history.some(entry => !object(entry) || typeof entry.id !== 'string' || !validState(entry.state))) throw new Error('選手・オーダーのバックアップ形式を確認してください。');
+  if(new TextEncoder().encode(canonical(value)).byteLength > MAX_WORKSPACE_BYTES) throw new Error('作成中のデータが850,000バイトを超えています。端末の内容を確認してください。');
   return value;
 }
 
@@ -374,13 +374,33 @@ export async function firebaseClient(){
   return {db,dbSdk,auth,authSdk};
 }
 
-// Owner-only season directory and one versioned aggregate per match. Listeners
+// Owner-only headers with independently versioned plan bodies. Listeners
 // cover the directory and the selected season, never the entire collection.
 export function catalogAdapter(db,sdk,owner){
-  const records=sdk.collection(db,'lineupUsers',owner,'v2Records');
-  const unpack=s=>{const {scope,revision,stamp,payload}=s.data();return {id:s.id,scope,revision,stamp,value:JSON.parse(payload)};};
+  const records=sdk.collection(db,'lineupUsers',owner,'v3Cards');
+  const metrics={headers:0,parts:0,commits:0,last:null};
+  const bytes=text=>new TextEncoder().encode(text).length;
+  const unpack=s=>{const {schemaVersion,scope,revision,stamp,payload,deleted}=s.data();
+    const value=JSON.parse(payload);
+    if(schemaVersion!==3||!!value.deleted!==deleted)throw new Error('試合の形式を確認してください');
+    metrics.headers++;
+    return {id:s.id,scope,revision,stamp,value};};
   return {
-    owner,
+    owner,metrics,
+    async header(id){return unpack(await sdk.getDocFromServer(sdk.doc(records,id)));},
+    async parts(id,ids){
+      return Promise.all(ids.map(async pid=>{
+        const data=(await sdk.getDocFromServer(sdk.doc(records,id,'parts',pid))).data();
+        if(data?.schemaVersion!==3)throw new Error('試合詳細の形式を確認してください');
+        metrics.parts++;
+        return {id,pid,stamp:data.stamp,value:JSON.parse(data.payload)};
+      }));
+    },
+    // Only used on an owner-initiated migration.
+    async legacy(){
+      const snapshot=await sdk.getDocsFromServer(sdk.collection(db,'lineupUsers',owner,'v2Records'));
+      return snapshot.docs.map(d=>({id:d.id,scope:d.data().scope,value:JSON.parse(d.data().payload)}));
+    },
     watch(scope,next,fail){
       return sdk.onSnapshot(sdk.query(records,sdk.where('scope','==',scope)),{includeMetadataChanges:true},snap=>{
         try{
@@ -389,18 +409,30 @@ export function catalogAdapter(db,sdk,owner){
         }catch(error){fail(error);}
       },fail);
     },
-    commit(record){
+    commit(record,parts){
       const ref=sdk.doc(records,record.id);
       return sdk.runTransaction(db,async tx=>{
         const snap=await tx.get(ref),remote=snap.exists()?unpack(snap):null;
-        if(remote?.stamp===record.stamp || (remote && canonical(remote.value)===canonical(record.value)))return {revision:remote.revision};
+        if(remote?.stamp===record.stamp)return {revision:remote.revision};
         if((remote?.revision||0)!==record.revision){
           if(!remote)throw new Error('共有先の記録を確認してください');
           return {conflict:true,remote};
         }
         const revision=record.revision+1;
-        tx.set(ref,{scope:record.scope,revision,stamp:record.stamp,payload:JSON.stringify(record.value),updatedAt:sdk.serverTimestamp()});
-        return {revision};
+        if(remote && (record.scope!==remote.scope||(remote.value.deleted&&!record.restore)))return {conflict:true,remote};
+        const common={schemaVersion:3,revision,updatedAt:sdk.serverTimestamp()};
+        const payload=JSON.stringify(record.value);
+        let total=bytes(payload);
+        tx.set(ref,{...common,scope:record.scope,stamp:record.stamp,payload,deleted:!!record.value.deleted,restore:!!remote?.value.deleted&&!!record.restore});
+        for(const part of parts){
+          const body=JSON.stringify(part.value);
+          total+=bytes(body);
+          tx.set(sdk.doc(ref,'parts',part.pid),{...common,stamp:part.stamp,payload:body});
+        }
+        return {revision,stats:{id:record.id,parts:parts.length,bytes:total}};
+      }).then(result=>{
+        if(result.stats){metrics.commits++;metrics.last=result.stats;}
+        return result;
       }).catch(async error=>{
         // The rules can reject a stale write before the transaction retry. Only
         // a separately authorized server read of a newer revision proves a race.
@@ -408,7 +440,7 @@ export function catalogAdapter(db,sdk,owner){
         const latest=await sdk.getDocFromServer(ref);
         if(!latest.exists()||latest.data().revision<=record.revision)throw error;
         const remote=unpack(latest);
-        if(remote.stamp===record.stamp||canonical(remote.value)===canonical(record.value))return {revision:remote.revision};
+        if(remote.stamp===record.stamp)return {revision:remote.revision};
         return {conflict:true,remote};
       });
     },
@@ -439,7 +471,7 @@ export function catalogAdapter(db,sdk,owner){
 export async function startCloudSync(options){
   const {db,dbSdk,auth,authSdk}=await firebaseClient();
   const deviceId = options.deviceId;
-  const path = uid => dbSdk.doc(db, 'lineupUsers', uid, 'workspace', options.studio?'studio':'current');
+  const path = uid => dbSdk.doc(db, 'lineupUsers', uid, 'workspace', options.studio?'studioV3':'current');
   const adapter = {
     watch(uid, next, fail){
       return dbSdk.onSnapshot(path(uid), { includeMetadataChanges:true }, snapshot => {
@@ -477,12 +509,15 @@ export async function startCloudSync(options){
       if(options.studio && !sync.meta.revision && (!sync.meta.owner || sync.meta.owner===user.uid)){
         const latest=await dbSdk.getDocFromServer(path(user.uid));
         if(!latest.exists()){
-          const old=await dbSdk.getDocFromServer(dbSdk.doc(db,'lineupUsers',user.uid,'workspace','current'));
+          let old=await dbSdk.getDocFromServer(dbSdk.doc(db,'lineupUsers',user.uid,'workspace','studio'));
+          if(!old.exists())old=await dbSdk.getDocFromServer(dbSdk.doc(db,'lineupUsers',user.uid,'workspace','current'));
           if(old.exists()){
-            const payload=old.data().payload;
-            validateWorkspace(JSON.parse(payload));
+            const original=validateWorkspace(JSON.parse(old.data().payload));
             if(generation!==authGeneration)return;
-            await adapter.commit(user.uid,0,payload);
+            await options.onLegacy?.(original,user.uid);
+            if(generation!==authGeneration)return;
+            const draft={schema:1,schemaVersion:3,state:original.state,history:[]};
+            await adapter.commit(user.uid,0,canonical(validateWorkspace(draft)));
           }
         }
       }

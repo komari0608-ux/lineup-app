@@ -1,6 +1,9 @@
 // Data model: lineupUsers/{uid} is a namespace, not a parent document.
 // workspace/current (legacy) and workspace/studio (draft): schema 1, sequential
 // revision, JSON payload <=850000, deviceId <=100, updatedAt server time.
+// studioV3 is an isolated active draft. v3Cards: owner-only headers, <=160k UTF-8,
+// immutable scope, soft deletes with explicit restoration, monotonic revision.
+// parts: direct reads, <=850k UTF-8 per snapshot. Same atomic write as parent.
 // v2Records/{id}: stable scope = directory or season UUID, sequential revision,
 // opaque version stamp, JSON <=740000, updatedAt server time. Owner only.
 // coachLinks/{random id}: immutable AES-GCM ciphertext, owner uid and server
@@ -19,11 +22,12 @@ service cloud.firestore {
         && d.updatedAt == request.time;
     }
     match /lineupUsers/{uid}/workspace/{name} {
-      function owner() { return isOwner(uid) && name in ['current','studio']; }
+      function owner() { return isOwner(uid) && name in ['current','studio','studioV3']; }
       function validWorkspace() {
         return request.resource.data.keys().hasOnly(['schema', 'revision', 'payload', 'deviceId', 'updatedAt'])
           && request.resource.data.schema == 1
           && validVersion(request.resource.data,850000)
+          && (name != 'studioV3' || request.resource.data.payload.toUtf8().size() <= 850000)
           && request.resource.data.deviceId is string
           && request.resource.data.deviceId.size() <= 100
           && request.resource.data.updatedAt == request.time;
@@ -47,6 +51,39 @@ service cloud.firestore {
         && request.resource.data.stamp != resource.data.stamp
         && request.resource.data.revision == resource.data.revision + 1;
       allow delete: if false;
+    }
+    match /lineupUsers/{uid}/v3Cards/{id} {
+      function validHeader(d) {
+        return validId(id) && d.keys().hasOnly(['schemaVersion','scope','revision','stamp','deleted','restore','payload','updatedAt'])
+          && d.schemaVersion == 3 && validId(d.scope) && validId(d.stamp)
+          && d.deleted is bool && d.restore is bool
+          && validVersion(d,160000) && d.payload.toUtf8().size() <= 160000;
+      }
+      allow get, list: if isOwner(uid);
+      allow create: if isOwner(uid) && validHeader(request.resource.data)
+        && !request.resource.data.restore && request.resource.data.revision == 1;
+      allow update: if isOwner(uid) && validHeader(request.resource.data)
+        && request.resource.data.scope == resource.data.scope
+        && request.resource.data.revision == resource.data.revision + 1
+        && request.resource.data.stamp != resource.data.stamp
+        && request.resource.data.restore == resource.data.deleted
+        && (!resource.data.deleted || !request.resource.data.deleted);
+      allow delete: if false;
+      match /parts/{pid} {
+        function validPart(d) {
+          let card = getAfter(/databases/$(database)/documents/lineupUsers/$(uid)/v3Cards/$(id)).data;
+          return validId(id) && validId(pid) && d.keys().hasOnly(['schemaVersion','revision','stamp','payload','updatedAt'])
+            && d.schemaVersion == 3 && validId(d.stamp) && validVersion(d,850000)
+            && d.payload.toUtf8().size() <= 850000
+            && card.updatedAt == request.time && d.revision == card.revision;
+        }
+        allow get: if isOwner(uid);
+        allow create: if isOwner(uid) && validPart(request.resource.data);
+        allow update: if isOwner(uid) && validPart(request.resource.data)
+          && request.resource.data.revision > resource.data.revision
+          && request.resource.data.stamp != resource.data.stamp;
+        allow delete, list: if false;
+      }
     }
     match /lineupUsers/{uid}/issuedLinks/{token} {
       function validIssuedLink(d) {

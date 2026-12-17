@@ -11,7 +11,7 @@ const {server,url}=await preview();
 const out=process.env.LINEUP_SCREENSHOTS,errors=[];
 const log=msg=>console.log('PASS',msg);
 const shot=async(p,file)=>{if(out){await mkdir(out,{recursive:true});await p.screenshot({path:path.join(out,file+'.png'),animations:'disabled'});}};
-const read=p=>p.evaluate(()=>JSON.parse(localStorage.skyDraftV2));
+const read=p=>p.evaluate(()=>JSON.parse(localStorage.skyDraftV3));
 const all=p=>p.evaluate(async()=>{const db=new SkyLibrary.Library(()=>{},()=>{});return (await db.backup()).filter(r=>r.scope!=='directory');});
 const go=async(p,i)=>p.locator('#inningButtons button').nth(i).click();
 const tab=(p,id)=>p.locator(`button[data-tab="${id}"]`).click();
@@ -21,7 +21,7 @@ const setup=async(width=390,legacy)=>{
   await ctx.addInitScript(()=>sessionStorage.setItem('lineupSplashSeen','1'));
   if(legacy)await ctx.addInitScript(st=>{
     if(localStorage.lineupPlannerSavedOrders)return;
-    st.game.opponent='旧版の試合';st.players[0].number='7';
+    st.seasonId='season-2026-C';st.game.opponent='旧版の試合';st.players[0].number='7';
     localStorage.lineupPlannerV10OrderInlineGame=JSON.stringify(st);
     localStorage.lineupPlannerSavedOrders=JSON.stringify([{id:'legacy1',state:st,savedAt:'2026-04-01T01:00:00.000Z'}]);
     localStorage.beforeLegacy=localStorage.lineupPlannerSavedOrders;
@@ -33,8 +33,8 @@ const save=async p=>{
   const old=(await read(p)).planStamp;
   await p.locator('#saveBtn').click();
   if(await p.locator('#saveChoiceModal').isVisible())await p.locator('#saveOverwriteBtn').click();
-  await p.waitForFunction(x=>JSON.parse(localStorage.skyDraftV2).planStamp!==x,old||null);
-  await p.waitForFunction(()=>!!JSON.parse(localStorage.skyDraftV2).currentSavedOrderId);
+  await p.waitForFunction(x=>JSON.parse(localStorage.skyDraftV3).planStamp!==x,old||null);
+  await p.waitForFunction(()=>!!JSON.parse(localStorage.skyDraftV3).currentSavedOrderId);
 };
 let p;
 try{
@@ -52,10 +52,10 @@ try{
   for(const width of [390,1440]){
     p=await setup(width);const $=s=>p.locator(s);
     await tab(p,'players');await $('.number-input').first().fill('17');await $('.number-input').nth(1).fill('2');
-    await $('#newNick').fill('はると');await $('#addPlayerBtn').click();assert.equal((await read(p)).players.length,10);
+    await $('#newNick').fill('選手A');await $('#addPlayerBtn').click();assert.equal((await read(p)).players.length,10);
     await tab(p,'order');await $('#newGameBtn').click();
     if(await $('#newGameModal').isVisible())await $('#newGameDiscardBtn').click();
-    await $('#gameOpponent').fill('ブルーウィングス');await $('#gamePlace').fill('旭丘球場');await $('#gameStart').fill('10:15');
+    await $('#gameOpponent').fill('ブルーウィングス');await $('#gamePlace').fill('市民球場');await $('#gameStart').fill('10:15');
     await $('#tournament').fill('冬季交流大会');await $('#planName').fill('先発案');
     await $('#battingMode').selectOption('custom');await $('#batCount').selectOption('8');
     await $('#settingsDoneBtn').click();assert.equal(await $('.order-row').count(),8);
@@ -69,7 +69,7 @@ try{
     await $('#planBtn').click();await $('#duplicatePlan').click();await $('#planName').fill('守備重視');await $('#settingsDoneBtn').click();
     await go(p,3);await $('#fieldView').click();
     await $('[data-pos="1"]').click();await $('[data-pos="2"]').click();
-    await p.waitForFunction(()=>JSON.parse(localStorage.skyDraftV2).defenseChanges.p5?.[3]==='2');
+    await p.waitForFunction(()=>JSON.parse(localStorage.skyDraftV3).defenseChanges.p5?.[3]==='2');
     await shot(p,`field-${width}`);
     await $('#copyRange summary').click();await $('#rangeFrom').selectOption('4');await $('#rangeTo').selectOption('5');await $('#applyRange').click();
     const after=await read(p);assert.equal(after.defenseChanges.p5[3],'2');
@@ -115,16 +115,16 @@ try{
     log(`${width}px encrypted read-only link, plan switching, revocation, PNG, A4 PDF`);
     await $('#historySearch').fill('');await $('#createMatch').click();
     if(await $('#newGameModal').isVisible())await $('#newGameDiscardBtn').click();
-    await $('#gameOpponent').fill('ブルーウィングス');await $('#gamePlace').fill('旭丘球場');await $('#gameStart').fill('10:15');await $('#settingsDoneBtn').click();await save(p);
+    await $('#gameOpponent').fill('ブルーウィングス');await $('#gamePlace').fill('市民球場');await $('#gameStart').fill('10:15');await $('#settingsDoneBtn').click();await save(p);
     assert.equal((await all(p)).length,2);
     await tab(p,'history');await $('#seasonForm summary').click();await $('#addSeason').click();
-    await p.waitForFunction(()=>JSON.parse(localStorage.skyDraftV2).team.year==='2027');
+    await p.waitForFunction(()=>JSON.parse(localStorage.skyDraftV3).team.year==='2027');
     assert.equal((await read(p)).players[0].number,'17');
     await tab(p,'players');await $('.number-input').first().fill('22');
     await $('.icon-del').last().click();await $('.icon-del').last().click();await $('#retiredPlayers summary').waitFor();
     await p.reload();await p.waitForFunction(()=>document.querySelector('#seasonBtn')?.textContent.includes('2027'));
     await tab(p,'history');await $('#seasonSelect').selectOption('season-2026-C');
-    await p.waitForFunction(()=>JSON.parse(localStorage.skyDraftV2).team.year==='2026');
+    await p.waitForFunction(()=>JSON.parse(localStorage.skyDraftV3).team.year==='2026');
     assert.equal((await read(p)).players[0].number,'17');assert.equal((await read(p)).players.length,10);
     assert.ok((await all(p)).every(m=>m.value.plans.every(x=>x.state.players[0].number==='17')));
     assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
@@ -138,7 +138,7 @@ try{
     await $('#settingsDoneBtn').click();assert.equal((await all(p)).length,4);
     await $('#seasonForm summary').click();await $('#seasonYear').fill('2031');await $('#seasonGroup').fill('交流');
     await $('#carryRoster').uncheck();await $('#addSeason').click();
-    await p.waitForFunction(()=>JSON.parse(localStorage.skyDraftV2).team.year==='2031');
+    await p.waitForFunction(()=>JSON.parse(localStorage.skyDraftV3).team.year==='2031');
     assert.equal((await read(p)).players.length,0);
     await tab(p,'players');await $('#newNick').fill('新入部員');await $('#addPlayerBtn').click();
     assert.equal((await read(p)).players.length,1);

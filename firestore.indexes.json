@@ -1,6 +1,8 @@
 {
   "indexes": [],
   "fieldOverrides": [
+    { "collectionGroup": "v3Cards", "fieldPath": "payload", "indexes": [] },
+    { "collectionGroup": "parts", "fieldPath": "payload", "indexes": [] },
     { "collectionGroup": "workspace", "fieldPath": "payload", "indexes": [] },
     { "collectionGroup": "v2Records", "fieldPath": "payload", "indexes": [] },
     { "collectionGroup": "coachLinks", "fieldPath": "cipher", "indexes": [] }
